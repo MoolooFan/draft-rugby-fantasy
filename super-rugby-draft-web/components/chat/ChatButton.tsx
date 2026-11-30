@@ -3,7 +3,7 @@
 // Messages on a computer (Ethan, 30 Nov 2026): a round button at the top right of every page,
 // on the side its panel slides in from (components/chat/ChatDrawer.tsx), mirroring the ☰ menu
 // button on the left. Phones keep the button in the menu, which opens the Messages page.
-import React from "react";
+import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { ChatIcon } from "@/components/ChatIcon";
 import { useChatDrawer, useChatUnread } from "@/lib/chat/store";
@@ -19,7 +19,15 @@ export default function ChatButton() {
   const unread = useChatUnread((s) => s.unread);
   const openChat = useChatDrawer((s) => s.openChat);
   const hasLeague = useLeagueStore((s) => s.leagues.length > 0);
-  if (!isDesktop || !hasLeague || pathname === "/" || HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
+  const shown = isDesktop && hasLeague && pathname !== "/" && !HIDDEN_ON.some((p) => pathname.startsWith(p));
+  // while it shows, the page keeps clear of it (app/globals.css .has-chat-button): otherwise it sat
+  // over the corner of the header cards on screens narrower than about 1350px
+  useEffect(() => {
+    if (!shown) return;
+    document.documentElement.classList.add("has-chat-button");
+    return () => document.documentElement.classList.remove("has-chat-button");
+  }, [shown]);
+  if (!shown) return null;
   return (
     <button
       onClick={() => openChat()}

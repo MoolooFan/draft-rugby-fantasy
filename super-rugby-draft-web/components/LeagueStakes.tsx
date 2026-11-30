@@ -11,6 +11,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useLeagueStore } from "@/lib/league/store";
 import { hasStakes, needsAgreement, STAKES_MAX, type LeagueStakes } from "@/lib/league/stakes";
 
+/** Sent when the commissioner saves new stakes, so the League page's card shows them straight away. */
+const STAKES_SAVED_EVENT = "sr-stakes-saved";
+
 async function fetchStakes(leagueId: string): Promise<LeagueStakes | null> {
   try {
     const j = await fetch(`/api/leagues/stakes?leagueId=${encodeURIComponent(leagueId)}`, { cache: "no-store", credentials: "include" }).then((r) => r.json());
@@ -49,8 +52,14 @@ export function LeagueStakesCard({ leagueId, style }: { leagueId: string; style?
   useEffect(() => {
     let live = true;
     void fetchStakes(leagueId).then((s) => live && setStakes(s));
+    const onSaved = (e: Event) => {
+      const d = (e as CustomEvent<{ leagueId: string; stakes: LeagueStakes }>).detail;
+      if (live && d?.leagueId === leagueId) setStakes(d.stakes);
+    };
+    window.addEventListener(STAKES_SAVED_EVENT, onSaved);
     return () => {
       live = false;
+      window.removeEventListener(STAKES_SAVED_EVENT, onSaved);
     };
   }, [leagueId]);
   if (!hasStakes(stakes)) return null;
@@ -93,6 +102,7 @@ export function LeagueStakesSection({ leagueId }: { leagueId: string }) {
       }).then((r) => r.json());
       if (!j?.ok) throw new Error(j?.error);
       setStakes(j.stakes);
+      window.dispatchEvent(new CustomEvent(STAKES_SAVED_EVENT, { detail: { leagueId, stakes: j.stakes } }));
       setRewards(null);
       setPunishments(null);
       setMsg({ kind: "ok", text: hasStakes(j.stakes) ? "Saved. Everyone else will be asked to agree." : "Removed." });
