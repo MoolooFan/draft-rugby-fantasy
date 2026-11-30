@@ -241,8 +241,9 @@ opacity: swapping && !isSwapSource && !isSwapTarget ? 0.45 : 1,
   );
 }
 
-// The IR spot: looks like a player tile, with a red "IR" corner badge.
-export function IrTile({ player: p, thisFit, swapping, livePlayer, onPress }: { player: Player | null; thisFit: boolean; swapping: boolean; livePlayer: LivePlayer; onPress: () => void }) {
+// The IR spot: looks like a player tile, with a red "IR" corner badge. It looks the same when
+// its player is fit again (Ethan, 30 Nov 2026: no "fit again" wording or yellow edge).
+export function IrTile({ player: p, swapping, livePlayer, onPress }: { player: Player | null; swapping: boolean; livePlayer: LivePlayer; onPress: () => void }) {
   return (
     <button
       onClick={onPress}
@@ -250,7 +251,7 @@ export function IrTile({ player: p, thisFit, swapping, livePlayer, onPress }: { 
         width: 70,
         height: 70,
         borderRadius: 14,
-        border: thisFit ? "2px solid rgba(250,204,21,0.95)" : "3px dashed rgba(239,68,68,0.95)",
+        border: "3px dashed rgba(239,68,68,0.95)",
         background: p ? "#eef2f6" : "#f8fafc",
         boxShadow: "0 4px 12px rgba(0,0,0,0.10)",
         opacity: swapping ? 0.45 : 1,
@@ -279,7 +280,7 @@ export function IrTile({ player: p, thisFit, swapping, livePlayer, onPress }: { 
               {p.lastName}
             </div>
             <div style={{ background: "#7f1d1d", color: "white", textAlign: "center", fontSize: 10, fontWeight: 500, lineHeight: "12px", borderTop: "1px solid rgba(15,23,42,0.10)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {thisFit ? "Fit - activate" : "IR"}
+              IR
             </div>
           </div>
         </>
