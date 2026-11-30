@@ -6,7 +6,7 @@ import { loadSquadFormat } from "@/lib/league/squadServer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cancelPendingTradesTouchingPlayers, cancelInvalidPendingTradesForTeams } from "@/lib/trades/cancelPendingTrades";
 import { loadRosterPlayers, rosterProblem, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
-import { healthyIrBlock, irIdsOf } from "@/lib/league/ir";
+import { healthyIrBlock, irIdsOf, keepIrFitSince } from "@/lib/league/ir";
 import { waiverProcessFromMs } from "@/lib/league/deadlines";
 import { postWaiverReport } from "@/lib/chat/server";
 import { buildWaiverOrder, saveWaiverOrder, waiverRounds } from "@/lib/waivers/order";
@@ -139,12 +139,13 @@ if (String(runRow.status).toUpperCase() === "RUNNING" && runRow.started_at_ms !=
       ...(claims ?? []).map((c: any) => String(c.add_player_id)),
     ]);
 
-    // Teams whose IR player is fit again can't claim until he's activated.
+    // Teams whose IR player has been fit since an earlier waiver week can't claim until he's
+    // activated (the week he turns fit, claims go ahead; lib/league/ir.ts).
     const irBlockByTeam = new Map<string, string | null>();
     for (const teamId of new Set((claims ?? []).map((c: any) => String(c.team_id)))) {
       irBlockByTeam.set(
         teamId,
-        await healthyIrBlock(db, Number(lgRow?.season), rosterByTeam.get(teamId) ?? {}, { nowMs: processedAtMs })
+        await healthyIrBlock(db, Number(lgRow?.season), rosterByTeam.get(teamId) ?? {}, { nowMs: processedAtMs, what: "claims", claimsWeek: week })
       );
     }
 
@@ -288,7 +289,7 @@ const ids = new Set(baseIds);
 if (dropId) ids.delete(dropId);
 ids.add(addId);
 
-const nextRoster = { playerIds: Array.from(ids) as string[], irIds: teamIr };
+const nextRoster = { playerIds: Array.from(ids) as string[], irIds: teamIr, ...keepIrFitSince(roster, teamIr) };
 
       // Size and position rules (so the team can always field a full XV; no drop needed if
       // the team has a free place because a player is in IR)

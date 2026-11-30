@@ -22,6 +22,7 @@ import { sendDueReminders } from "@/lib/notifications/reminders";
 import { currentSeasonYear, getSeason, realRoundsAwaitingTeamLists } from "@/lib/season";
 import { applyFantasyFeed, applyQuestionable, clearFinishedGameStatuses, importRoundStatus, type ImportReport } from "@/lib/status/import";
 import { runDueWaivers } from "@/lib/waivers/process";
+import { recordIrFitWeeks } from "@/lib/league/ir";
 import { advanceDraft } from "@/lib/draft/engine";
 import { dueLotteryLeagues, runDueLottery } from "@/lib/draft/lottery/server";
 import { coachTick } from "@/lib/coach/run";
@@ -68,6 +69,9 @@ async function tick() {
   const lateChanges = await applyFantasyFeed(supabaseAdmin, seasonYear, now).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
   // Once a game has finished, its players' Starting / Benched statuses are saved, then cleared.
   const statusesCleared = await clearFinishedGameStatuses(supabaseAdmin, seasonYear, now).catch(() => -1);
+  // The waiver week each IR player turns fit again (for the claims rule in lib/league/ir.ts),
+  // noted before waivers run so a status change just before the deadline still counts this week.
+  const irFit = await recordIrFitWeeks(supabaseAdmin, seasonYear, now).catch((e) => `failed: ${e instanceof Error ? e.message : String(e)}`);
   // Waivers run at their deadline (24 hours before the lineup deadline) even if nobody opens
   // the Transactions page.
   const waivers = await runDueWaivers(supabaseAdmin, seasonYear, now).catch((e) => [`failed: ${e instanceof Error ? e.message : String(e)}`]);
@@ -120,7 +124,7 @@ async function tick() {
   // Nightly backup (3am NZ time, once a day)
   const backup = await backupIfDue(supabaseAdmin, now).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
 
-  return { ok: true, season: seasonYear, at: new Date(now).toISOString(), statsSync: synced, matchScores, finishedBeforeFinalise, statusImports, lateChanges, statusesCleared, questionable, waivers, drafts, reminders, coach, backup, ...results };
+  return { ok: true, season: seasonYear, at: new Date(now).toISOString(), statsSync: synced, matchScores, finishedBeforeFinalise, statusImports, lateChanges, statusesCleared, questionable, irFit, waivers, drafts, reminders, coach, backup, ...results };
 }
 
 async function handle(req: Request) {
