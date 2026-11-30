@@ -10,7 +10,9 @@ function uniq(arr: string[]) {
 }
 
 function extractIds(data: any): string[] {
-  if (Array.isArray(data?.playerIds)) return data.playerIds.map(String);
+  // IR players too: a fit IR player can be in a trade (lib/trades/swap.ts)
+  const ir: string[] = Array.isArray(data?.irIds) ? data.irIds.map(String) : [];
+  if (Array.isArray(data?.playerIds)) return [...data.playerIds.map(String), ...ir];
   const ids: string[] = [];
   for (const arr of Object.values(data?.slots ?? {})) {
     for (const p of (arr as any[]) ?? []) if (p?.id) ids.push(String(p.id));

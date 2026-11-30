@@ -4,7 +4,10 @@ import { postTradeOffer } from "@/lib/chat/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireLeagueTeam, toHttpError } from "@/lib/league/serverAuth";
 import { isPastWeekDeadline, cancelExpiredPendingTrades } from "@/lib/trades/deadlines";
-import { healthyIrBlock, irIdsOf } from "@/lib/league/ir";
+import { irEligible, irIdsOf, loadCurrentStatuses } from "@/lib/league/ir";
+import { loadSquadFormat } from "@/lib/league/squadServer";
+import { rosterSize } from "@/lib/league/squad";
+import { tradeSizeProblem, tradeSwap } from "@/lib/trades/swap";
 import { loadTradeBlock, tradeBlockedMessage } from "@/lib/league/eliminated";
 
 // Team selection deadline = 1 hour before first kickoff
@@ -109,25 +112,32 @@ export async function POST(req: Request) {
       }
     }
 
-    // IR players can't be traded, and a team whose IR player is fit again can't propose trades
-    // until he's activated.
+    // The players must be on the right teams (an IR player only if he's fit again), and neither
+    // team may end up over the squad limit; the numbers each side can differ (lib/trades/swap.ts;
+    // Ethan, 30 Nov 2026). The position rules are checked when the trade is accepted.
     const { data: rosterRows, error: rosterErr } = await supabaseAdmin
       .from("rosters")
       .select("team_id, data")
       .eq("league_id", leagueId)
       .in("team_id", [fromTeamId, toTeamId]);
     if (rosterErr) throw rosterErr;
-    const irIds = new Set((rosterRows ?? []).flatMap((r: any) => irIdsOf(r.data)));
-    if ([...offerIds, ...requestIds].some((pid) => irIds.has(pid))) {
-      return NextResponse.json({ ok: false, error: "Players in IR can't be traded" }, { status: 400 });
-    }
     const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", leagueId).maybeSingle();
     if (lgErr) throw lgErr;
-    const myRoster = (rosterRows ?? []).find((r: any) => String(r.team_id) === fromTeamId);
-    const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), myRoster?.data ?? {}, { nowMs: now, what: "trades" });
-    if (irBlock) {
-      return NextResponse.json({ ok: false, error: irBlock }, { status: 400 });
-    }
+    const sideOf = (teamId: string) => {
+      const data = (rosterRows ?? []).find((r: any) => String(r.team_id) === teamId)?.data ?? {};
+      const ir = irIdsOf(data);
+      const all: string[] = Array.isArray(data?.playerIds) ? data.playerIds.map(String) : [];
+      return { active: all.filter((id) => !ir.includes(id)), ir };
+    };
+    const fromSide = sideOf(fromTeamId);
+    const toSide = sideOf(toTeamId);
+    const irInTrade = [...offerIds, ...requestIds].filter((id) => fromSide.ir.includes(id) || toSide.ir.includes(id));
+    const irStatuses = irInTrade.length ? await loadCurrentStatuses(supabaseAdmin, Number(lg?.season), irInTrade, now) : new Map<string, string | null>();
+    const swap = tradeSwap(fromSide, toSide, offerIds, requestIds, (id) => !irEligible(irStatuses.get(id) ?? null));
+    if (!swap.ok) return NextResponse.json({ ok: false, error: swap.error }, { status: 400 });
+    const max = rosterSize(await loadSquadFormat(supabaseAdmin, leagueId));
+    const sizeProblem = tradeSizeProblem(swap.from, max, true) ?? tradeSizeProblem(swap.to, max, false);
+    if (sizeProblem) return NextResponse.json({ ok: false, error: sizeProblem }, { status: 400 });
 
     const { data, error } = await supabaseAdmin
       .from("trade_offers")

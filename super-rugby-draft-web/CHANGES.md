@@ -23,6 +23,7 @@ If step 3 says **CONFLICT**, a later change touched the same lines. Type `git re
 
 | Code | What changed | Database |
 |---|---|---|
+| `0d5c1fe` | **Trades**: the numbers each side can differ (e.g. **2-for-1**), as long as neither team goes over the squad limit (not counting IR) and both keep the position rules. A player in **IR who is fit again can be traded** (he joins the other team's squad and frees the IR spot); one still injured can't. A fit IR player **no longer stops a team trading** | No |
 | `ff6e279` | **IR player fit again**: in the waiver week he turns fit, **waiver claims** are made and processed as usual (before or after his status changed); from the next week, no claims until he's back in the team. **Free-agent adds** (and trades) are blocked as soon as he's fit. The week he turned fit is noted in the team's roster data by the 5-minute job (no new table) | No |
 | `97fd8b2` | Fixes from the review: **Pending Claims** (letting go of a drag that started on Cancel no longer cancels the claim; reordering saves one at a time and says if it fails), the **Stakes** card shows new stakes as soon as they're saved, "**2026 Rk**" sorts by that rank, the before-draft note doesn't flash the real page first, no repeat chat banner after reading it in the panel, and pages leave room for the **Messages button** on narrower computer screens | No |
 | `a024367` | **League page**: a **Stakes** card under the standings shows the league's rewards and punishments when it has some (who has agreed stays in League Settings) | No |

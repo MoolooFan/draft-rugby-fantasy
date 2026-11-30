@@ -31,6 +31,7 @@ function PlayerRow({
   onToggle,
   onOpen,
   metric,
+  inIr = false,
 }: {
   p: Player;
   selected: boolean;
@@ -38,6 +39,8 @@ function PlayerRow({
   onOpen: () => void;
   /** the chosen view's number */
   metric: string;
+  /** in his team's IR spot (fit again, so he can be traded) */
+  inIr?: boolean;
 }) {
 
   return (
@@ -63,6 +66,11 @@ function PlayerRow({
               {shortName(p)}
             </div>
             <StatusTag player={p} />
+            {inIr ? (
+              <span title="In IR (fit again)" style={{ display: "inline-block", flex: "none", fontSize: 9, fontWeight: 700, letterSpacing: "0.04em", lineHeight: 1.2, padding: "1px 4px", borderRadius: 4, background: "#dc2626", color: "#ffffff", verticalAlign: "middle" }}>
+                IR
+              </span>
+            ) : null}
           </div>
           <div
             style={{
@@ -119,6 +127,7 @@ export function GroupedList({
   metricOf,
   onOpenPlayer,
   hidePositionHeaders = false,
+  irIds,
 }: {
   title: string;
   titleColor: string;
@@ -129,6 +138,8 @@ export function GroupedList({
   metricOf: (p: Player) => string;
   onOpenPlayer: (p: Player, ctx: ModalContext) => void;
   hidePositionHeaders?: boolean;
+  /** players in IR (fit again), shown with an "IR" tag */
+  irIds?: Set<string>;
 }) {
 
     const groups = groupByPosition(players);
@@ -158,6 +169,7 @@ export function GroupedList({
   onToggle={() => onToggleId(p.id)}
   onOpen={() => onOpenPlayer(p, context)}
   metric={metricOf(p)}
+  inIr={!!irIds?.has(p.id)}
 />
 
             ))}
