@@ -5,6 +5,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { AppMenu } from "@/components/AppMenu";
+import { AfterDraftOnly } from "@/components/AfterDraftOnly";
 import { PlayerCardModal } from "@/components/PlayerCardModal";
 
 import { TEAM_OPTIONS } from "@/lib/constants";
@@ -1532,7 +1533,9 @@ export default function Page() {
 
   return (
     <Suspense fallback={<div style={{ minHeight: "100svh", width: "100%" }} />}>
-      <TransactionsPageInner />
+      <AfterDraftOnly page="Transactions">
+        <TransactionsPageInner />
+      </AfterDraftOnly>
     </Suspense>
   );
 }

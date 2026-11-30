@@ -62,7 +62,7 @@ export function PickStrip({
       <button style={arrow} onClick={() => scrollBy(-1)} aria-label="Earlier picks">
         ‹
       </button>
-      <div ref={ref} style={{ flex: 1, minWidth: 0, overflowX: "auto", display: "flex", gap: GAP, paddingBottom: 6, scrollbarWidth: "thin" }} aria-label="Every pick">
+      <div ref={ref} className="no-scrollbar" style={{ flex: 1, minWidth: 0, overflowX: "auto", display: "flex", gap: GAP }} aria-label="Every pick">
         {results.map((r) => {
           const round = Math.ceil(r.pickNumber / perRound);
           const inRound = ((r.pickNumber - 1) % perRound) + 1;

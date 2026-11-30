@@ -10,7 +10,7 @@ import { useStatSeasonRows } from "@/lib/players/useStatSeason";
 import { COMPARE_STATS, seasonTotals, type SeasonTotals } from "@/lib/players/seasonTotals";
 import { canPlayPosition } from "@/lib/players/positions";
 import { myRanks, positionRanks, STRATEGY_POSITIONS, type DraftStrategy, type StrategyPos } from "@/lib/draft/strategy";
-import { DEFAULT_POOL_COLUMNS, poolColumnOptions, poolColumnText, sortKeyForColumn, toggleColumn, usePoolColumnsStore } from "@/lib/players/poolColumns";
+import { DEFAULT_POOL_COLUMNS, pointsRanks, poolColumnOptions, poolColumnText, sortKeyForColumn, toggleColumn, usePoolColumnsStore } from "@/lib/players/poolColumns";
 
 /** Draft room pool: what the number column shows (draft rank, or the season's points / a stat). */
 const DRAFT_SORT_OPTIONS: Array<{ value: string; label: string }> = [
@@ -65,6 +65,8 @@ export function usePoolView({
     for (const p of players) m.set(p.id, seasonTotals(statRows, p));
     return m;
   }, [players, statRows, sortMode, withExtras]);
+  // the season's rank by total points, among every player (drafted or not), for the column
+  const pointsRankById = useMemo(() => (withExtras ? pointsRanks(totalsById) : new Map<string, number>()), [withExtras, totalsById]);
 
   const metricOf = useMemo(
     () =>
@@ -106,7 +108,7 @@ export function usePoolView({
     columnNote: rankMode ? "" : `${STAT_VIEW_LABEL[statView]} · ${statSeason}`,
     extras: withExtras
       ? (() => {
-          const options = poolColumnOptions(hasMyRanks);
+          const options = poolColumnOptions(hasMyRanks, statSeason);
           const cols = columnKeys.map((k) => options.find((o) => o.key === k)).filter((c): c is NonNullable<typeof c> => !!c);
           return {
             note: `${STAT_VIEW_LABEL[statView]} · ${statSeason}`,
@@ -119,7 +121,7 @@ export function usePoolView({
               if (k && sortOptions.some((o) => o.value === k)) setSortMode(k);
             },
             values: (p: Player): string[] =>
-              cols.map((c) => poolColumnText(c.key, totalsById.get(p.id), statView, { draftRank: p.draftRank, myRank: myRankById.get(p.id) ?? null })),
+              cols.map((c) => poolColumnText(c.key, totalsById.get(p.id), statView, { draftRank: p.draftRank, myRank: myRankById.get(p.id) ?? null, pointsRank: pointsRankById.get(p.id) ?? null })),
           };
         })()
       : undefined,
@@ -127,7 +129,7 @@ export function usePoolView({
     columns: withExtras
       ? {
           selected: columnKeys,
-          options: poolColumnOptions(hasMyRanks).map((o) => ({ value: o.key, label: o.label })),
+          options: poolColumnOptions(hasMyRanks, statSeason).map((o) => ({ value: o.key, label: o.label })),
           toggle: (k: string) => setColumnKeys(toggleColumn(columnKeys, k)),
           reset: () => setColumnKeys(DEFAULT_POOL_COLUMNS),
         }

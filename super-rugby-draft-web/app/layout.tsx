@@ -8,6 +8,7 @@ import ScoringRulesSync from "@/components/ScoringRulesSync";
 import LeagueSync from "@/components/LeagueSync";
 import ChatNotifier from "@/components/ChatNotifier";
 import ChatDrawer from "@/components/chat/ChatDrawer";
+import ChatButton from "@/components/chat/ChatButton";
 import { PlayerCompareHost } from "@/components/PlayerCompare";
 import { TeamProfileHost } from "@/components/TeamProfileModal";
 import { LeagueStakesPrompt } from "@/components/LeagueStakes";
@@ -124,6 +125,7 @@ export default async function RootLayout({
           <LeagueSync username={sessionProfile?.username ?? null} />
           {sessionProfile ? <ChatNotifier /> : null}
           {sessionProfile ? <ChatDrawer /> : null}
+          {sessionProfile ? <ChatButton /> : null}
           <ScoringRulesSync>
             {children}
             {/* compare two players, from any page (player card Compare button, Stats Hub) */}

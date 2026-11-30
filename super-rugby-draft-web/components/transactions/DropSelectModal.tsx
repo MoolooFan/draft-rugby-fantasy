@@ -26,7 +26,7 @@ export type DropSelectModalProps = {
 /** The add / claim pop-up: the player you're adding and which of yours to drop (or none if there's room). */
 export function DropSelectModal({
   dropModalOpen, proposeMode, proposedAddPlayer, selectedDropPlayerId, setSelectedDropPlayerId, submittingProposedTransaction,
-  droppableCandidates, yourRosterPlayers, hasFreePlace, fullTeamName, closeDropModal, submitProposedTransaction,
+  droppableCandidates, hasFreePlace, fullTeamName, closeDropModal, submitProposedTransaction,
 }: DropSelectModalProps) {
     if (!dropModalOpen || !proposedAddPlayer) return null;
 
@@ -162,16 +162,20 @@ export function DropSelectModal({
                 style={{
                   padding: "10px 12px",
                   display: "grid",
-                  gridTemplateColumns: "1fr auto",
+                  gridTemplateColumns: "34px 1fr auto",
                   gap: 10,
                   alignItems: "center",
                   background: selectedDropPlayerId === NO_DROP ? "rgba(34,197,94,0.14)" : "transparent",
                 }}
               >
-                <div style={{ fontSize: 13, fontWeight: 700 }}>
-                  No one - use your free place
-                  <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.7 }}>You have {yourRosterPlayers.length} players (a player is in IR)</div>
+                {/* an empty spot: just "Add Player" with a + where the jersey goes (Ethan, 30 Nov 2026) */}
+                <div
+                  aria-hidden="true"
+                  style={{ width: 28, height: 28, borderRadius: 8, border: "1.5px dashed rgba(15,23,42,0.35)", display: "grid", placeItems: "center", color: "rgba(15,23,42,0.55)" }}
+                >
+                  <PlusMinusIcon kind="plus" size={14} strokeWidth={2} />
                 </div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Add Player</div>
                 <button
                   onClick={() => setSelectedDropPlayerId(NO_DROP)}
                   style={{
@@ -191,9 +195,11 @@ export function DropSelectModal({
               </div>
             ) : null}
             {droppableCandidates.length === 0 ? (
+              hasFreePlace ? null : (
               <div style={{ padding: 12, fontSize: 12, fontWeight: 600, opacity: 0.75 }}>
                 No valid drop options found (position restrictions).
               </div>
+              )
             ) : (
               droppableCandidates.map((p) => {
                 const selected = selectedDropPlayerId === p.id;

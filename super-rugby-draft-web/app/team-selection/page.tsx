@@ -13,6 +13,7 @@ import { teamOutlook } from "@/lib/projections/live";
 import { CAPTAIN_MULTIPLIER, statCountsFromRow } from "@/lib/scoring";
 
 import { AppMenu } from "@/components/AppMenu";
+import { AfterDraftOnly } from "@/components/AfterDraftOnly";
 import { PlayerCardModal } from "@/components/PlayerCardModal";
 import { DragSwapTile, justDraggedTile, SwapDnd } from "@/components/teamSelection/DragSwap";
 
@@ -64,6 +65,14 @@ import {
 } from "@/components/teamSelection/helpers";
 
 export default function TeamSelectionPage() {
+  return (
+    <AfterDraftOnly page="Team Selection">
+      <TeamSelectionPageInner />
+    </AfterDraftOnly>
+  );
+}
+
+function TeamSelectionPageInner() {
   useRequireSession();
   // (router not needed anymore unless you use it elsewhere)
 

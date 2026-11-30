@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import type { League } from "@/lib/league/types";
 import { currentSeasonYear } from "@/lib/season";
 import { getActiveUserProfile } from "@/lib/session";
-import { useChatDrawer, useChatUnread } from "@/lib/chat/store";
+import { useChatUnread } from "@/lib/chat/store";
+import { AFTER_DRAFT_PAGES, beforeDraftDone } from "@/lib/league/afterDraft";
 import { useIsDesktop } from "@/lib/ui/useIsDesktop";
 import { ChatIcon } from "@/components/ChatIcon";
 
@@ -60,7 +61,6 @@ function MenuContents({
 }) {
   const router = useRouter();
   const unread = useChatUnread((s) => s.unread);
-  const openChat = useChatDrawer((s) => s.openChat);
   const isDesktop = useIsDesktop();
 
   function go(item: ActiveMenu) {
@@ -73,10 +73,13 @@ function MenuContents({
   // (was the no-league Player Pool) is for everyone (16 Nov 2026). Mock Draft isn't in the menu
   // (26 Nov 2026): it's on the Dashboard before the draft and in the Draft Room.
   const hasLeague = (leagues ?? []).length > 0;
+  // Matchup, Team Selection and Transactions only once the league's draft is done (Ethan, 30 Nov 2026)
+  const preDraft = beforeDraftDone((leagues ?? []).find((l) => l.id === activeLeagueId));
   const items: ActiveMenu[] = [
     ...((hasLeague
       ? ["Dashboard", "Matchup", "Team Selection", "Transactions", "Stats Hub", "League", "Draft Room", "Fixtures", "Team Details", "Account"]
-      : ["Dashboard", "League", "Fixtures", "Stats Hub", "Account"]) as ActiveMenu[]),
+      : ["Dashboard", "League", "Fixtures", "Stats Hub", "Account"]) as ActiveMenu[]
+    ).filter((it) => !(preDraft && (AFTER_DRAFT_PAGES as readonly string[]).includes(it))),
     // only for the site admin (the server checks again on the admin page)
     ...(getActiveUserProfile()?.isSiteAdmin ? (["Admin"] as ActiveMenu[]) : []),
   ];
@@ -86,13 +89,13 @@ function MenuContents({
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
         <div style={{ fontWeight: 600, fontStyle: "italic", fontSize: 16, flex: 1 }}>Draft Fantasy {currentSeasonYear()}</div>
-        {hasLeague ? (
+        {/* phones only: on a computer Messages has its own button at the top right, where its
+            panel opens from (components/chat/ChatButton.tsx; Ethan, 30 Nov 2026) */}
+        {hasLeague && !isDesktop ? (
           <button
             onClick={() => {
               onClose?.();
-              // a computer: the panel from the right (Ethan, 28 Nov 2026); phones: the Messages page
-              if (isDesktop) openChat();
-              else router.push("/chat");
+              router.push("/chat");
             }}
             aria-label={unread ? `Messages, ${unread} unread` : "Messages"}
             style={{

@@ -44,3 +44,12 @@ button, input, select, textarea {
 * {
   box-sizing: border-box;
 }
+
+/* Scrolls without showing a scroll bar (the Draft Room's pick boxes, which have ‹ › buttons;
+   Ethan, 30 Nov 2026) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

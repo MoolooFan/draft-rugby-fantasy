@@ -44,7 +44,7 @@ import { lastRun, lotteryWhen, waitingRun } from "@/lib/draft/lottery/view";
 import { LotteryRuns } from "@/components/draftRoom/LotteryRuns";
 import { LotteryStage } from "@/components/draftRoom/LotteryStage";
 
-const TABS = ["Player Pool", "Watchlist", "Teams", "Draft Results"] as const;
+const TABS = ["Player Pool", "Watchlist", "Team Lists", "Draft Results"] as const;
 /** the lottery opens by itself for everyone in the Draft Room this long before it runs */
 const LOTTERY_AUTO_OPEN_MS = 2 * 60_000;
 type DraftTab = (typeof TABS)[number];
@@ -276,12 +276,11 @@ export default function DraftRoomPage() {
   const clockNow = useNow(1000);
   const serverNow = clockNow ? clockNow + (lotteryData?.offsetMs ?? 0) : 0;
   const [stage, setStage] = useState<{ runId: string; replay: boolean } | null>(null);
-  // a run starting in the next 2 minutes, or on now: opens by itself, once (set while drawing).
-  // Earlier than that, the header's Enter button opens it (Ethan, 28 Nov 2026).
+  // a run starting in the next 2 minutes: opens by itself, once, and stays open through the draw.
+  // Earlier than that, the header's Enter button opens it (Ethan, 28 Nov 2026). Coming in after
+  // it's been drawn doesn't open it (Ethan, 30 Nov 2026): the draft order pop-up can replay it.
   const liveRun =
-    serverNow && lotteryData
-      ? (lotteryData.runs.find((r) => (r.ranAt ? serverNow - r.ranAt < LOTTERY_LIVE_MS : r.scheduledAt - serverNow < LOTTERY_AUTO_OPEN_MS)) ?? null)
-      : null;
+    serverNow && lotteryData ? (lotteryData.runs.find((r) => !r.ranAt && r.scheduledAt - serverNow < LOTTERY_AUTO_OPEN_MS) ?? null) : null;
   const [autoOpenedFor, setAutoOpenedFor] = useState<string | null>(null);
   if (liveRun && autoOpenedFor !== liveRun.id) {
     setAutoOpenedFor(liveRun.id);
@@ -398,7 +397,7 @@ export default function DraftRoomPage() {
 
   // on a computer a strategy that's been set is always on screen: the strip's "edit" goes to it
   const hasStrategy = !isEmptyStrategy(draftStrategy);
-  const editStrategy = isDesktop && hasStrategy ? () => document.getElementById("draft-strategy-column")?.scrollTo({ top: 0, behavior: "smooth" }) : strategyPanel.show;
+  const editStrategy = isDesktop && hasStrategy ? () => document.getElementById("draft-strategy-column")?.scrollIntoView({ behavior: "smooth", block: "start" }) : strategyPanel.show;
   const poolTab = (
     <>
       {!draftComplete ? (
@@ -509,15 +508,17 @@ export default function DraftRoomPage() {
 
   // ---------------- computers: the picks, then three columns ----------------
   if (isDesktop) {
-    const column: React.CSSProperties = { minHeight: 0, overflowY: "auto", paddingBottom: 16 };
+    // the page scrolls, not the columns (Ethan, 30 Nov 2026)
+    const column: React.CSSProperties = { minWidth: 0, paddingBottom: 24 };
     const columnTitle: React.CSSProperties = { fontSize: 13, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", opacity: 0.85, margin: "4px 2px 0" };
     // with a strategy: Player Pool / Watchlist tabs here and the strategy in the middle;
     // without one: the Player Pool here and the Watchlist in the middle
     const poolSide: DraftTab = hasStrategy && activeTab === "Watchlist" ? "Watchlist" : "Player Pool";
     return (
-      <main style={{ height: "100svh", display: "flex", flexDirection: "column", color: "white" }}>
+      <main style={{ minHeight: "100svh", display: "flex", flexDirection: "column", color: "white" }}>
         {background}
-        <div style={{ padding: "16px 20px 0", maxWidth: 1600, width: "100%", margin: "0 auto" }}>
+        {/* room on the right for the Messages button (components/chat/ChatButton.tsx) */}
+        <div style={{ padding: "16px 76px 0 20px", maxWidth: 1600, width: "100%", margin: "0 auto" }}>
           {header}
           {draftResults.length ? (
             <div style={{ marginTop: 12 }}>
@@ -527,12 +528,11 @@ export default function DraftRoomPage() {
         </div>
         <div
           style={{
-            flex: 1,
-            minHeight: 0,
             display: "grid",
             gridTemplateColumns: "minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.8fr)",
+            alignItems: "start",
             gap: 18,
-            padding: "8px 20px 0",
+            padding: "8px 76px 0 20px",
             maxWidth: 1600,
             width: "100%",
             margin: "0 auto",
@@ -548,19 +548,7 @@ export default function DraftRoomPage() {
             </section>
           ) : (
             <section aria-label="Watchlist" style={column}>
-              {/* no strategy yet: a clear way to set one up from here (Ethan, 28 Nov 2026: he
-                  couldn't find it; once set, the strategy takes this column) */}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-                <div style={{ ...columnTitle, margin: "4px 2px 0", flex: 1 }}>Watchlist</div>
-                {!draftComplete && activeLeague ? (
-                  <button
-                    onClick={strategyPanel.show}
-                    style={{ height: 30, padding: "0 14px", borderRadius: 999, border: "none", background: "white", color: "#0d9488", fontSize: 12, fontWeight: 700, cursor: "pointer", boxShadow: "0 4px 12px rgba(15,23,42,0.12)" }}
-                  >
-                    Set Up Draft Strategy
-                  </button>
-                ) : null}
-              </div>
+              <div style={{ ...columnTitle, marginTop: 14 }}>Watchlist</div>
               <PoolFilterBar
                 search={wlView.search}
                 setSearch={wlView.setSearch}
@@ -582,8 +570,8 @@ export default function DraftRoomPage() {
               />
             </section>
           )}
-          <section aria-label="Teams" style={column}>
-            <div style={{ ...columnTitle, marginTop: 14 }}>Teams</div>
+          <section aria-label="Team Lists" style={column}>
+            <div style={{ ...columnTitle, marginTop: 14 }}>Team Lists</div>
             {teamsTab}
           </section>
         </div>
@@ -604,7 +592,7 @@ export default function DraftRoomPage() {
         {tabBar(TABS, activeTab)}
         {activeTab === "Player Pool" && poolTab}
         {activeTab === "Watchlist" && watchlistTab}
-        {activeTab === "Teams" && teamsTab}
+        {activeTab === "Team Lists" && teamsTab}
         {activeTab === "Draft Results" && <DraftResultsTab results={draftResults} onOpen={openPlayerCard} />}
       </div>
 

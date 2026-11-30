@@ -6,7 +6,9 @@ import {
 } from "../../lib/projections/project";
 import { ALTERNATE_SCORING, STANDARD_SCORING } from "../../lib/scoring";
 import type { Lineup } from "../../lib/scoring/week";
-import { lineupSpread, playerSpread, projectionRange, teamOutlook, winProbability, type PlayerWeekState } from "../../lib/projections/live";
+import { lineupSpread, playerSpread, projectionRange, shownWinChance, teamOutlook, winProbability, type PlayerWeekState } from "../../lib/projections/live";
+import { pointsRanks } from "../../lib/players/poolColumns";
+import type { SeasonTotals } from "../../lib/players/seasonTotals";
 
 let failures = 0;
 const check = (name: string, ok: boolean, extra = "") => {
@@ -130,6 +132,24 @@ const half = teamOutlook({ lineup, captainId: null, viceId: null, nowMs: KO + 50
 check("halfway through: points so far + half the projection still to come", Math.abs(half.expected - 15 * 18) < 1, String(half.expected));
 check("win probability: level = 50%, well ahead = near 100%", Math.abs(winProbability({ expected: 300, variance: 900 }, { expected: 300, variance: 900 }) - 0.5) < 1e-6 && winProbability({ expected: 400, variance: 400 }, { expected: 300, variance: 400 }) > 0.99);
 check("win probability once it's all over: 100% / 0%", winProbability({ expected: 310, variance: 0 }, { expected: 300, variance: 0 }) === 1);
+
+// the gentler win chance on the pages (Ethan, 30 Nov 2026)
+{
+  const pre = (expected: number) => ({ expected, variance: 55 * 55, scored: 0 });
+  const raw = winProbability(pre(360), pre(300)), shown = shownWinChance(pre(360), pre(300));
+  check("shown win chance: a 60-point gap before the games is gentler than the model", shown < raw && shown > 0.6 && shown < 0.75, `raw ${raw.toFixed(2)} shown ${shown.toFixed(2)}`);
+  check("shown win chance: before anyone scores, never past 85% / under 15%", shownWinChance(pre(600), pre(300)) === 0.85 && shownWinChance(pre(300), pre(600)) === 0.15);
+  check("shown win chance: level = 50%", Math.abs(shownWinChance(pre(300), pre(300)) - 0.5) < 1e-6);
+  check("shown win chance: all over = 100% / 0%", shownWinChance({ expected: 310, variance: 0, scored: 310 }, { expected: 300, variance: 0, scored: 300 }) === 1);
+  check("shown win chance: well ahead late in the week still near 100%", shownWinChance({ expected: 420, variance: 100, scored: 400 }, { expected: 300, variance: 100, scored: 280 }) > 0.99);
+}
+
+// the Draft Room's season rank column: by total points, ties share a rank, no games = none
+{
+  const t = (points: number, games: number) => ({ points, games, minutes: games * 80, counts: {} }) as unknown as SeasonTotals;
+  const r = pointsRanks(new Map([["a", t(100, 5)], ["b", t(300, 9)], ["c", t(100, 4)], ["d", t(0, 0)], ["e", t(50, 2)]]));
+  check("season rank by total points", r.get("b") === 1 && r.get("a") === 2 && r.get("c") === 2 && r.get("e") === 4 && !r.has("d"), JSON.stringify([...r]));
+}
 
 console.log(failures ? `\n${failures} FAILED` : "\nAll passed");
 process.exit(failures ? 1 : 0);
