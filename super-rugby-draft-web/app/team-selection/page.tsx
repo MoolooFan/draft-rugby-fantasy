@@ -705,8 +705,6 @@ function hydratePlayer(p: Player): Player & { status?: any; weeklyStatus?: any }
   const nameOf = (p: { firstName?: string; lastName?: string } | null | undefined) =>
     p ? `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim() : "";
   const canGoInIr = (id: string) => irEligible(currentStatusText(getLivePlayerById(id)));
-  // any IR player who is fit again (must be activated before adds / claims / trades)
-  const fitIrPlayer = irPlayers.find((p) => !canGoInIr(p.id)) ?? null;
 
   async function irRequest(body: Record<string, unknown>, doneText: string) {
     if (!activeLeague?.id || !yourDraftTeamId || irBusy) return;
@@ -989,7 +987,6 @@ function tileSubtext(p: Player | null) {
     return (
       <IrTile
         player={p}
-        thisFit={!!p && !canGoInIr(p.id)}
         swapping={swapping}
         livePlayer={p ? getLivePlayerById(p.id) : null}
         onPress={() => {
@@ -1157,7 +1154,6 @@ function tileSubtext(p: Player | null) {
           irCount={squad.ir}
           renderTile={(id) => renderTile(id)}
           renderIr={renderIr}
-          fitIrName={fitIrPlayer ? nameOf(fitIrPlayer) : null}
           irNotice={irNotice}
           irDropMode={irDropMode}
           onCancelDrop={() => { setIrDropMode(false); setIrNotice(null); }}

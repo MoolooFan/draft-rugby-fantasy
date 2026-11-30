@@ -73,7 +73,6 @@ export function BenchPanel({
   irCount,
   renderTile,
   renderIr,
-  fitIrName,
   irNotice,
   irDropMode,
   onCancelDrop,
@@ -83,8 +82,6 @@ export function BenchPanel({
   irCount: number;
   renderTile: (slotId: SlotId) => React.ReactNode;
   renderIr: (index: number) => React.ReactNode;
-  /** an IR player who is fit again */
-  fitIrName: string | null;
   irNotice: { kind: "info" | "error"; text: string } | null;
   irDropMode: boolean;
   onCancelDrop: () => void;
@@ -121,11 +118,6 @@ style={{
 })}
 </div>
 
-      {fitIrName && !irNotice ? (
-        <div style={{ marginTop: 8, fontSize: 11, fontWeight: 500, color: "#FACC15", textAlign: "center" }}>
-          {fitIrName} is fit again - activate him before making adds, claims or trades
-        </div>
-      ) : null}
       {irNotice ? (
         <div
           style={{
