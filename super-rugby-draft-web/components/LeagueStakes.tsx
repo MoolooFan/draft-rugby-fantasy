@@ -3,6 +3,8 @@
 // League rewards / punishments (lib/league/stakes.ts):
 //  - LeagueStakesSection: in League Settings. The commissioner writes / changes them (own Save
 //    button); everyone sees them and who has agreed.
+//  - LeagueStakesCard: on the League page under the standings, when the league has some (Ethan,
+//    30 Nov 2026). Just the rewards and punishments; who has agreed stays in League Settings.
 //  - LeagueStakesPrompt: on every page (app/layout.tsx). A league mate who hasn't agreed to the
 //    current wording gets a pop-up with only "I agree", until they do.
 import React, { useCallback, useEffect, useState } from "react";
@@ -39,6 +41,25 @@ function StakesText({ title, text }: { title: string; text: string | null }) {
       <div style={{ fontSize: 12, fontWeight: 700 }}>{title}</div>
       <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: "pre-wrap", lineHeight: 1.4, marginTop: 2 }}>{text}</div>
     </div>
+  );
+}
+
+export function LeagueStakesCard({ leagueId, style }: { leagueId: string; style?: React.CSSProperties }) {
+  const [stakes, setStakes] = useState<LeagueStakes | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchStakes(leagueId).then((s) => live && setStakes(s));
+    return () => {
+      live = false;
+    };
+  }, [leagueId]);
+  if (!hasStakes(stakes)) return null;
+  return (
+    <section aria-label="Stakes" style={{ display: "grid", gap: 10, ...style }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>Stakes</div>
+      <StakesText title="Rewards" text={stakes!.rewards} />
+      <StakesText title="Punishments" text={stakes!.punishments} />
+    </section>
   );
 }
 

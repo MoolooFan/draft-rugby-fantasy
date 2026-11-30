@@ -1,7 +1,7 @@
 "use client";
 // app/league/StandingsTab.tsx
 // The League page's Standings tab: the ladder (crown / spoon / Shield icons, movement, playoff
-// chances), the join code, Join / Create / League Settings and the new-season restart.
+// chances), the league's stakes (if any), the join code, Join / Create / League Settings and the new-season restart.
 // Moved out of app/league/page.tsx.
 
 import React from "react";
@@ -11,6 +11,7 @@ import { currentSeasonYear } from "@/lib/season";
 import { TeamAvatar } from "@/components/TeamAvatar";
 import { CrownIcon, ShieldIcon, SpoonIcon } from "@/components/AwardIcons";
 import { MovementCircle } from "@/components/MovementCircle";
+import { LeagueStakesCard } from "@/components/LeagueStakes";
 import { listBox, outlinePillButton, pillButton, type StandingRow } from "./fixtureRows";
 import type { League } from "@/lib/league/types";
 
@@ -144,6 +145,9 @@ export function StandingsTab({
             </div>
           </div>
         </div>
+
+        {/* the league's rewards / punishments, when it has some (Ethan, 30 Nov 2026) */}
+        {league?.id ? <LeagueStakesCard key={league.id} leagueId={league.id} style={{ ...listBox, marginTop: 12, padding: 12 }} /> : null}
 
         <div style={{ marginTop: 18, textAlign: "center", fontSize: 12, fontWeight: 600, opacity: 0.9 }}>
           League Code: {leagueCode}
