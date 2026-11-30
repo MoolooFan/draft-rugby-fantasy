@@ -13,6 +13,7 @@ import { TradeReviewModal } from "@/components/TradeReviewModal";
 import { ChatIcon } from "@/components/ChatIcon";
 import { useLeagueStore } from "@/lib/league/store";
 import { usePlayersStore } from "@/lib/players/store";
+import { useTradeAccept } from "@/components/trades/useTradeAccept";
 import { useChatUnread } from "@/lib/chat/store";
 import { dmTeams, LEAGUE_CHANNEL } from "@/lib/chat/common";
 import { RoundRecapModal } from "@/components/RoundRecapModal";
@@ -206,15 +207,23 @@ export function ChatView({
   // the round recap pop-up (from a "Round N recap" message)
   const [recapWeek, setRecapWeek] = useState<number | null>(null);
   const playerObj = (id: string, name: string) => (players ?? []).find((p) => p.id === id) ?? ({ id, firstName: "", lastName: name } as never);
+  // accepting may first ask which players to drop to make room (components/trades/useTradeAccept.tsx)
+  const tradeAccept = useTradeAccept();
   async function answerTrade(tradeId: string, accept: boolean) {
     setReview(null);
-    const r = await fetch(accept ? "/api/trades/accept" : "/api/trades/decline", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(accept ? { tradeOfferId: tradeId } : { leagueId: activeLeagueId, tradeId, reason: "Declined" }),
-    });
-    const j = await r.json().catch(() => null);
+    let j: { ok?: boolean; error?: string } | null;
+    if (accept) {
+      j = await tradeAccept.accept(tradeId);
+      if (j == null) return; // closed the drop pop-up without accepting
+    } else {
+      const r = await fetch("/api/trades/decline", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ leagueId: activeLeagueId, tradeId, reason: "Declined" }),
+      });
+      j = await r.json().catch(() => null);
+    }
     if (!j?.ok) setErr(j?.error ?? "Couldn't answer the trade");
     setTradeStatus((s) => ({ ...s, [tradeId]: accept ? (j?.ok ? "accepted" : s[tradeId]) : "declined" }));
   }
@@ -433,6 +442,7 @@ export function ChatView({
   );
   const modals = (
     <>
+      {tradeAccept.dropModal}
       {recapWeek != null && activeLeagueId ? <RoundRecapModal leagueId={activeLeagueId} week={recapWeek} onClose={() => setRecapWeek(null)} /> : null}
       {review
         ? (() => {

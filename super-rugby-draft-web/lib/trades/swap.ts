@@ -3,9 +3,11 @@
 // - Trades don't need the same number of players each side (a 2-for-1 is fine), as long as
 //   neither team ends up with more than the squad's limit (not counting IR) and both keep the
 //   position rules (checked with lib/league/rosterChange.ts rosterProblem).
-// - A player in IR who is fit again can be traded like anyone else: he joins the other team's
-//   squad and his old team's IR spot is free. A player in IR who is still injured can't be.
+// - A player in IR can be traded like anyone else, fit or still injured: he joins the other
+//   team's squad (they can put him in their own IR) and his old team's IR spot is free.
 // - Having a fit player in IR doesn't stop a team trading.
+// - The team accepting can drop players to make room (Ethan, 30 Nov 2026; tradeDropNeed). The
+//   team proposing can't go over the limit.
 // Pure, so the server routes and the tests use the same rules.
 
 export type TradeSide = {
@@ -19,27 +21,16 @@ export type TradeSwapResult =
   | { ok: true; from: TradeSide; to: TradeSide; movedFromIr: string[] }
   | { ok: false; error: string };
 
-/**
- * The two teams after the trade. `from` offers `offered`, `to` gives `requested`.
- * `fitInIr`: is this IR player fit again (so he can be traded)?
- */
+/** The two teams after the trade. `from` offers `offered`, `to` gives `requested`. */
 export function tradeSwap(
   from: TradeSide,
   to: TradeSide,
   offered: string[],
   requested: string[],
-  fitInIr: (id: string) => boolean,
   nameOf: (id: string) => string = (id) => id
 ): TradeSwapResult {
   const check = (side: TradeSide, ids: string[], whose: string): string | null => {
-    for (const id of ids) {
-      if (side.active.includes(id)) continue;
-      if (side.ir.includes(id)) {
-        if (!fitInIr(id)) return `${nameOf(id)} is injured in IR and can't be traded`;
-        continue;
-      }
-      return `${whose} doesn't have ${nameOf(id)}`;
-    }
+    for (const id of ids) if (!side.active.includes(id) && !side.ir.includes(id)) return `${whose} doesn't have ${nameOf(id)}`;
     return null;
   };
   const fromErr = check(from, offered, "Your team");
@@ -57,6 +48,15 @@ export function tradeSwap(
   };
   const movedFromIr = [...offered.filter((id) => from.ir.includes(id)), ...requested.filter((id) => to.ir.includes(id))];
   return { ok: true, from: nextFrom, to: nextTo, movedFromIr };
+}
+
+/**
+ * The team accepting a trade that would put it over the limit drops players to make room: how
+ * many, and who it can choose from (its own players staying, not the ones coming in).
+ */
+export function tradeDropNeed(toAfter: TradeSide, incoming: string[], max: number): { count: number; candidates: string[] } {
+  const count = Math.max(0, toAfter.active.length - max);
+  return { count, candidates: count ? toAfter.active.filter((id) => !incoming.includes(id)) : [] };
 }
 
 /** Why a team would have too many players after a trade, or null. */

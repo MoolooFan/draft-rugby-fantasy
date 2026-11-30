@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { AppMenu } from "@/components/AppMenu";
 import { AfterDraftOnly } from "@/components/AfterDraftOnly";
+import { useTradeAccept } from "@/components/trades/useTradeAccept";
 import { PlayerCardModal } from "@/components/PlayerCardModal";
 
 import { TEAM_OPTIONS } from "@/lib/constants";
@@ -49,6 +50,7 @@ import { useStatSeason, useStatSeasonRows } from "@/lib/players/useStatSeason";
 import { useProjections } from "@/lib/projections/useProjections";
 
 function TransactionsPageInner() {
+  const tradeAccept = useTradeAccept();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -906,15 +908,10 @@ async function refreshTransactionsForLeague(leagueId: string) {
 async function apiAcceptTrade(tradeId: string) {
   if (!activeLeague?.id) return;
 
-  const acceptRes = await fetch(`/api/trades/accept`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({
-    tradeOfferId: tradeId,
-  }),
-});
-  const acceptJson = await acceptRes.json().catch(() => null);
-  if (!acceptJson?.ok) window.alert(acceptJson?.error ?? "That trade couldn't be accepted");
+  // may first ask which players to drop to make room (components/trades/useTradeAccept.tsx)
+  const acceptJson = await tradeAccept.accept(tradeId);
+  if (acceptJson == null) return; // closed the drop pop-up without accepting
+  if (!acceptJson.ok) window.alert(acceptJson.error ?? "That trade couldn't be accepted");
 
   await refreshTransactionsForLeague(activeLeague.id);
 
@@ -1331,6 +1328,7 @@ const modalActions = useMemo(
 
   return (
     <main style={{ minHeight: "100svh", width: "100%", position: "relative", color: "white" }}>
+      {tradeAccept.dropModal}
       {/* Background */}
       <div
         aria-hidden="true"
