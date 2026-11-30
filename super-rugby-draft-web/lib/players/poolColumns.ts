@@ -3,7 +3,8 @@
 // The stat columns in player lists on a computer (Ethan, 27 Nov 2026): pick up to 5 in Filters
 // (Draft Room Player Pool; Transactions too). Stats follow the Per game / Total / Per 80 switch
 // (lib/players/statView); Games, Pts and Pts/G always mean what they say. Remembered on this
-// device.
+// device. The season's rank (by total fantasy points) replaced Games as a default column (Ethan,
+// 30 Nov 2026).
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { StatKey } from "@/lib/scoring";
@@ -11,7 +12,9 @@ import { COMPARE_STATS, type SeasonTotals } from "@/lib/players/seasonTotals";
 import { applyStatView, formatStatView, type StatView } from "@/lib/players/statView";
 
 export const MAX_POOL_COLUMNS = 5;
-export const DEFAULT_POOL_COLUMNS = ["DRAFT_RANK", "GAMES", "PTS", "PTS_G", "tries"];
+export const DEFAULT_POOL_COLUMNS = ["DRAFT_RANK", "PTS_RANK", "PTS", "PTS_G", "tries"];
+/** The defaults before 30 Nov 2026 (a device still on them gets the new ones). */
+const OLD_DEFAULT_POOL_COLUMNS = ["DRAFT_RANK", "GAMES", "PTS", "PTS_G", "tries"];
 
 /** Short names for the column headings (the full name shows when you hover). */
 const SHORT: Partial<Record<string, string>> = {
@@ -41,11 +44,12 @@ const SHORT: Partial<Record<string, string>> = {
 
 export type PoolColumn = { key: string; label: string; short: string };
 
-/** Every column you can pick (My Rank only once you have a draft strategy). */
-export function poolColumnOptions(withMyRank: boolean): PoolColumn[] {
+/** Every column you can pick (My Rank only once you have a draft strategy). `season`: the stats' season. */
+export function poolColumnOptions(withMyRank: boolean, season?: number | string): PoolColumn[] {
   return [
     { key: "DRAFT_RANK", label: "Draft Rank", short: "Rank" },
     ...(withMyRank ? [{ key: "MY_RANK", label: "My Rank", short: "My Rk" }] : []),
+    { key: "PTS_RANK", label: `${season ?? "Season"} Rank (by total fantasy points)`, short: season ? `${season} Rk` : "Pts Rk" },
     { key: "GAMES", label: "Games", short: "Games" },
     { key: "PTS", label: "Fantasy Points (total)", short: "Pts" },
     { key: "PTS_G", label: "Fantasy Points per game", short: "Pts/G" },
@@ -56,7 +60,7 @@ export function poolColumnOptions(withMyRank: boolean): PoolColumn[] {
 /** What the Sort by menu calls the same thing (null: can't sort by it, e.g. Games). */
 export function sortKeyForColumn(key: string): string | null {
   if (key === "GAMES") return null;
-  if (key === "PTS" || key === "PTS_G") return "points";
+  if (key === "PTS" || key === "PTS_G" || key === "PTS_RANK") return "points";
   return key;
 }
 
@@ -65,10 +69,11 @@ export function poolColumnText(
   key: string,
   t: SeasonTotals | undefined,
   view: StatView,
-  ranks: { draftRank: number | null; myRank: number | null }
+  ranks: { draftRank: number | null; myRank: number | null; pointsRank?: number | null }
 ): string {
   if (key === "DRAFT_RANK") return ranks.draftRank != null && ranks.draftRank < 9999 ? String(ranks.draftRank) : "–";
   if (key === "MY_RANK") return ranks.myRank != null ? String(ranks.myRank) : "–";
+  if (key === "PTS_RANK") return ranks.pointsRank != null ? String(ranks.pointsRank) : "–";
   if (!t || !t.games) return "–";
   if (key === "GAMES") return String(t.games);
   if (key === "PTS") return String(Math.round(t.points));
@@ -77,8 +82,25 @@ export function poolColumnText(
 }
 
 export const usePoolColumnsStore = create<{ columns: string[]; setColumns: (c: string[]) => void }>()(
-  persist((set) => ({ columns: DEFAULT_POOL_COLUMNS, setColumns: (columns) => set({ columns: columns.slice(0, MAX_POOL_COLUMNS) }) }), { name: "sr-pool-columns-v1" })
+  persist((set) => ({ columns: DEFAULT_POOL_COLUMNS, setColumns: (columns) => set({ columns: columns.slice(0, MAX_POOL_COLUMNS) }) }), {
+    name: "sr-pool-columns-v1",
+    version: 1,
+    // still on the old defaults: the season's rank in place of Games
+    migrate: (saved) => {
+      const cols = (saved as { columns?: string[] } | null)?.columns;
+      const columns = !cols || cols.join() === OLD_DEFAULT_POOL_COLUMNS.join() ? DEFAULT_POOL_COLUMNS : cols;
+      return { ...(saved as object), columns } as { columns: string[]; setColumns: (c: string[]) => void };
+    },
+  })
 );
+
+/** Each player's rank by total fantasy points in the season (ties share a rank; no games = none). */
+export function pointsRanks(totals: Map<string, SeasonTotals>): Map<string, number> {
+  const rows = [...totals.entries()].filter(([, t]) => t.games > 0).sort((a, b) => b[1].points - a[1].points);
+  const out = new Map<string, number>();
+  rows.forEach(([id, t], i) => out.set(id, i > 0 && t.points === rows[i - 1][1].points ? out.get(rows[i - 1][0])! : i + 1));
+  return out;
+}
 
 /** Add a column (if there's room) or take it away. */
 export function toggleColumn(columns: string[], key: string): string[] {

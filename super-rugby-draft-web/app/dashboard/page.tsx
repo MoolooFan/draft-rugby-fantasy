@@ -29,7 +29,7 @@ import { ShieldSecuredModal } from "@/components/ShieldSecuredModal";
 import { SeasonRecapModal } from "@/components/SeasonRecapModal";
 import { statusKind } from "@/lib/status/kind";
 import { useProjections } from "@/lib/projections/useProjections";
-import { teamOutlook, winProbability } from "@/lib/projections/live";
+import { shownWinChance, teamOutlook } from "@/lib/projections/live";
 import { LeagueScoresCard, type LeagueScoreRow } from "@/components/dashboard/LeagueScoresCard";
 import type { Lineup as ScoringLineup } from "@/lib/scoring/week";
 import type { PowerTable } from "@/lib/league/powerServer";
@@ -937,7 +937,7 @@ const upcomingOutlook = useMemo(() => {
   };
   const a = forTeam(upcomingMatch.leftId ?? null), b = forTeam(upcomingMatch.rightId ?? null);
   if (!a || !b) return null;
-  return { left: a.expected, right: b.expected, leftWin: Math.round(winProbability(a, b) * 100) };
+  return { left: a.expected, right: b.expected, leftWin: Math.round(shownWinChance(a, b) * 100) };
 }, [upcomingProj, upcomingSel, upcomingMatch, upcomingWeekNo, activeLeague?.squadFormat]);
 
 // Every matchup in the league (computers, next to the table; Ethan, 28 Nov 2026): this round's

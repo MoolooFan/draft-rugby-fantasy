@@ -19,6 +19,12 @@ If step 3 says **CONFLICT**, a later change touched the same lines. Type `git re
 
 ## Changes
 
+### 30 Nov 2026
+
+| Code | What changed | Database |
+|---|---|---|
+| `19a53b8` | Ethan's 30 Nov list: **Matchup, Team Selection and Transactions** are hidden until the league's draft is done (an old link shows "opens after the draft"). On a computer **Messages** is a round button at the **top right**, where its panel opens from. The **lottery** only opens by itself before it's drawn, not when you come in afterwards. **Draft Room** on a computer: the **page scrolls** instead of each column, "**Team Lists**", no scroll bar under the pick boxes, the Set Up Draft Strategy button above the Watchlist removed, and the Player Pool shows the **season's rank by total points** ("2026 Rk") in place of Games. **Win chance** on the Dashboard and Matchup is **gentler** (15%-85% before anyone scores). Adding a player with an empty spot shows **Add Player** with a + | No |
+
 ### 28 Nov 2026
 
 | Code | What changed | Database |

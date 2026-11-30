@@ -18,6 +18,7 @@ import { currentSeasonYear, fixturesByFantasyWeek, getSeason, roundLabel, SEASON
 const fixturesData = fixturesByFantasyWeek();
 
 import { AppMenu } from "@/components/AppMenu";
+import { AfterDraftOnly } from "@/components/AfterDraftOnly";
 import { fantasyWeekToRealRound, selectionDeadlineFromFirstKickoff } from "@/lib/league/week";
 
 import { PlayerCardModal } from "@/components/PlayerCardModal";
@@ -29,7 +30,7 @@ import { statLineText } from "@/components/matchup/helpers";
 import { useRequireSession } from "@/lib/session/useRequireSession";
 import { toMs, pickValue } from "@/lib/league/weekHelpers";
 import { formatProjection, projectionFor, useProjections } from "@/lib/projections/useProjections";
-import { remainingShare, teamOutlook, winProbability, type PlayerWeekState } from "@/lib/projections/live";
+import { remainingShare, shownWinChance, teamOutlook, type PlayerWeekState } from "@/lib/projections/live";
 import { irIdsOf } from "@/lib/league/ir";
 import type { Lineup as ScoringLineup } from "@/lib/scoring/week";
 import { MatchupHeader } from "@/components/matchup/MatchupHeader";
@@ -67,6 +68,14 @@ import {
 } from "@/components/matchup/helpers";
 
 export default function MatchupPage() {
+  return (
+    <AfterDraftOnly page="Matchup">
+      <MatchupPageInner />
+    </AfterDraftOnly>
+  );
+}
+
+function MatchupPageInner() {
   useRequireSession();
   // computers: a wider page with full names and each player's key stats (Ethan, 27 Nov 2026)
   const isDesktop = useIsDesktop();
@@ -935,7 +944,7 @@ const leftWinPct = (() => {
     if (!leftTeamId || !rightTeamId) return null;
     return l > r ? 100 : l < r ? 0 : 50;
   }
-  return leftOutlook && rightOutlook ? Math.round(winProbability(leftOutlook, rightOutlook) * 100) : null;
+  return leftOutlook && rightOutlook ? Math.round(shownWinChance(leftOutlook, rightOutlook) * 100) : null;
 })();
 
 /** A player's projection for the row (x2 for the captain, like his points): live while his game is on. */

@@ -143,3 +143,22 @@ export function winProbability(a: { expected: number; variance: number }, b: { e
   if (sd < 1e-6) return diff > 0 ? 1 : diff < 0 ? 0 : 0.5;
   return normalCdf(diff / sd);
 }
+
+/**
+ * The win chance shown on the pages (Dashboard, Matchup): gentler than the raw model so a week
+ * doesn't look lost before it starts (Ethan, 30 Nov 2026). The uncertainty still to come counts
+ * 1.5 times, and before either team has scored the bar stays between 15% and 85%. As games
+ * finish it firms up as before, reaching 100% / 0% when it's all over. (winProbability itself
+ * stays as measured on 2026 for scripts/backtest-projections.ts.)
+ */
+export const SHOWN_SPREAD_FACTOR = 1.5;
+export const SHOWN_PRE_GAME_LIMIT = 0.15;
+export function shownWinChance(
+  a: { expected: number; variance: number; scored?: number },
+  b: { expected: number; variance: number; scored?: number }
+): number {
+  const f2 = SHOWN_SPREAD_FACTOR * SHOWN_SPREAD_FACTOR;
+  const p = winProbability({ expected: a.expected, variance: a.variance * f2 }, { expected: b.expected, variance: b.variance * f2 });
+  const preGame = a.scored === 0 && b.scored === 0;
+  return preGame ? Math.min(1 - SHOWN_PRE_GAME_LIMIT, Math.max(SHOWN_PRE_GAME_LIMIT, p)) : p;
+}
