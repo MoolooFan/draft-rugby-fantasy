@@ -38,7 +38,7 @@ function ScoreBlock({
   return (
     <div style={{ textAlign: align as any }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexDirection: align === "right" ? "row-reverse" : "row" }}>
-        {t ? <TeamAvatar pictureUrl={t.pictureUrl} initials={t.userInitials ?? t.initials} size={36} stars={t.stars} /> : null}
+        {t ? <TeamAvatar pictureUrl={t.pictureUrl} initials={t.userInitials ?? t.initials} size={52} stars={t.stars} /> : null}
         <div style={{ ...num, fontSize: 38, fontWeight: 600, lineHeight: "36px" }}>{score}</div>
       </div>
       <div style={{ marginTop: 6, fontSize: 17, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, justifyContent: align === "right" ? "flex-end" : "flex-start" }}>

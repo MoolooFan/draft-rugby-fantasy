@@ -1013,9 +1013,13 @@ return (
     // the team's injury reserve players (as the roster is now; IR players don't score)
     ...Array.from({ length: squad.ir }, (_, i) => ({ slot: `ir${i + 1}`, label: "IR", ir: true, irIndex: i })),
   ];
-  const irPlayerOf = (teamId: string | null, index = 0): Player | null => {
+  // The IR spot shows the roster as it is now, so on an earlier round a player moved to IR later
+  // can also be in that round's lineup: then the spot is empty for that round (he wasn't in IR
+  // yet; Ethan, 30 Nov 2026: he showed on the bench and in IR).
+  const irPlayerOf = (teamId: string | null, index = 0, lineup: Lineup | null = null): Player | null => {
     const id = teamId ? irIdsOf(rosterByTeamId.get(teamId))[index] : undefined;
     if (!id) return null;
+    if (lineup && Object.values(lineup).some((p) => p && String((p as Player).id) === id)) return null;
     return (sheetPlayers.find((x) => String(x.id) === id) as unknown as Player | undefined) ?? null;
   };
 
@@ -1145,8 +1149,8 @@ return (
           <BenchHeader leftScore={leftBenchScore} rightScore={rightBenchScore} />
 
           {BENCH_ROWS.map((r) => {
-            const lp = r.ir ? irPlayerOf(leftTeamId, r.irIndex) : effectiveLeftLineup ? effectiveLeftLineup[r.slot] : null;
-            const rp = r.ir ? irPlayerOf(rightTeamId, r.irIndex) : effectiveRightLineup ? effectiveRightLineup[r.slot] : null;
+            const lp = r.ir ? irPlayerOf(leftTeamId, r.irIndex, effectiveLeftLineup) : effectiveLeftLineup ? effectiveLeftLineup[r.slot] : null;
+            const rp = r.ir ? irPlayerOf(rightTeamId, r.irIndex, effectiveRightLineup) : effectiveRightLineup ? effectiveRightLineup[r.slot] : null;
             return (
               <LineupRow
                 key={r.slot}
