@@ -9,8 +9,8 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireLeagueTeam, toHttpError } from "@/lib/league/serverAuth";
 import { activeIdsOf, applyIrAction, irIdsOf, loadCurrentStatuses, type IrAction } from "@/lib/league/ir";
-import { firstOpenWeek, loadRosterPlayers, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
-import { selectionDeadlineMs } from "@/lib/league/deadlines";
+import { loadRosterPlayers, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
+import { recordDrop } from "@/lib/league/drops";
 import { cancelInvalidPendingTradesForTeams, cancelPendingTradesTouchingPlayers } from "@/lib/trades/cancelPendingTrades";
 
 export async function POST(req: Request) {
@@ -79,46 +79,16 @@ export async function POST(req: Request) {
       console.error("[ir] lineup update failed:", e);
     }
 
-    // IR players can't be traded, and a dropped player is gone: cancel trades that involve them.
-    const gone = [res.toIr, res.dropped].filter((x): x is string => !!x);
-    if (gone.length) {
-      await cancelPendingTradesTouchingPlayers({ leagueId, playerIds: gone, reason: "PLAYER_MOVED_TO_IR_OR_DROPPED" });
+    // A dropped player is gone: cancel trades that involve him. (IR players can still be traded,
+    // so moving one into or out of IR doesn't; Ethan, 30 Nov 2026.)
+    if (res.dropped) {
+      await cancelPendingTradesTouchingPlayers({ leagueId, playerIds: [res.dropped], reason: "PLAYER_DROPPED" });
     }
     await cancelInvalidPendingTradesForTeams({ leagueId, teamIds: [teamId], reason: "ROSTER_CHANGED_BY_IR" });
 
+    // the dropped player is locked until the next deadline and listed in Transactions; the IR move isn't
     if (res.dropped) {
-      const week = firstOpenWeek(season, league.first_week, now);
-      const deadline = week != null ? selectionDeadlineMs(season, week) : null;
-      const { error: delErr } = await supabaseAdmin
-        .from("drop_locks")
-        .delete()
-        .eq("league_id", leagueId)
-        .eq("player_id", res.dropped);
-      if (delErr) throw delErr;
-      const { error: insErr } = await supabaseAdmin.from("drop_locks").insert({
-        league_id: leagueId,
-        week: week ?? 0,
-        player_id: res.dropped,
-        locked_until_ms: deadline ?? now + 24 * 60 * 60 * 1000,
-        dropped_by_team_id: teamId,
-        dropped_at_ms: now,
-        reason: "IR_ACTIVATION_DROP",
-      });
-      if (insErr) throw insErr;
-
-      // The drop is listed in the Transactions tab ("<player> dropped by <team>"); the IR move isn't.
-      const { error: txErr } = await supabaseAdmin.from("free_agent_transfers").insert({
-        league_id: leagueId,
-        week: week ?? 0,
-        team_id: teamId,
-        add_player_id: null,
-        drop_player_id: res.dropped,
-        status: "PROCESSED",
-        reason: "IR_ACTIVATION_DROP",
-        created_at_ms: now,
-        updated_at_ms: now,
-      });
-      if (txErr) throw txErr;
+      await recordDrop(supabaseAdmin, { leagueId, teamId, playerId: res.dropped, season, firstWeek: league.first_week, nowMs: now, reason: "IR_ACTIVATION_DROP" });
     }
 
     return NextResponse.json({ ok: true, playerIds: res.active, irIds: res.ir, dropped: res.dropped });

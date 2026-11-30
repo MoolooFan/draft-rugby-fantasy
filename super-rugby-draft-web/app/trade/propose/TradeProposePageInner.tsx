@@ -20,8 +20,7 @@ import { toMs, getWeekDeadlineMs, getWeeksSorted } from "@/lib/league/weekHelper
 import { useProjections } from "@/lib/projections/useProjections";
 import { roundLabel } from "@/lib/season";
 import { useStatView } from "@/lib/players/statView";
-import { irEligible, irIdsOf } from "@/lib/league/ir";
-import { currentStatusText } from "@/lib/status/kind";
+import { irIdsOf } from "@/lib/league/ir";
 import { rosterSize, STANDARD_SQUAD } from "@/lib/league/squad";
 import { TradeTopBar } from "./TradeTopBar";
 import { GroupedList, ReviewButtons } from "./TradeLists";
@@ -394,27 +393,24 @@ const rosterPlayersForTeam = useMemo(() => {
   };
 }, [rosters, apiRostersByTeam, allPlayers]);
 
-  // Each team's tradeable players: its squad, plus an IR player who is fit again (he can be traded
-  // like anyone else; one still injured can't; Ethan, 30 Nov 2026). `active` is the squad without
-  // IR, for counting against the squad limit.
+  // Each team's tradeable players: its squad, plus its IR players (they can be traded like anyone
+  // else, fit or injured; Ethan, 30 Nov 2026). `active` is the squad without IR, for counting
+  // against the squad limit.
   const tradeSideFor = useMemo(() => {
-    return (teamId: string | null | undefined): { active: Player[]; fitIr: Player[] } => {
-      if (!teamId) return { active: [], fitIr: [] };
+    return (teamId: string | null | undefined): { active: Player[]; irPlayers: Player[] } => {
+      if (!teamId) return { active: [], irPlayers: [] };
       const ir = irIdsOf(apiRostersByTeam?.[teamId]);
       const active = rosterPlayersForTeam(teamId).filter((p) => !ir.includes(p.id));
-      const fitIr = ir
-        .filter((id) => !irEligible(currentStatusText(getLivePlayerById(id) as never)))
-        .map((id) => allPlayers.find((p) => String(p.id) === id))
-        .filter(Boolean) as Player[];
-      return { active, fitIr };
+      const irPlayers = ir.map((id) => allPlayers.find((p) => String(p.id) === id)).filter(Boolean) as Player[];
+      return { active, irPlayers };
     };
-  }, [rosterPlayersForTeam, apiRostersByTeam, allPlayers, getLivePlayerById]);
+  }, [rosterPlayersForTeam, apiRostersByTeam, allPlayers]);
   const partnerSide = useMemo(() => tradeSideFor(partnerTeamId), [tradeSideFor, partnerTeamId]);
-  const partnerRoster = useMemo(() => [...partnerSide.active, ...partnerSide.fitIr], [partnerSide]);
+  const partnerRoster = useMemo(() => [...partnerSide.active, ...partnerSide.irPlayers], [partnerSide]);
   const yourSide = useMemo(() => tradeSideFor(yourDraftTeamId), [tradeSideFor, yourDraftTeamId]);
-  const yourRoster = useMemo(() => [...yourSide.active, ...yourSide.fitIr], [yourSide]);
-  // the fit IR players in the lists (shown with an "IR" tag)
-  const irShownIds = useMemo(() => new Set([...yourSide.fitIr, ...partnerSide.fitIr].map((p) => p.id)), [yourSide, partnerSide]);
+  const yourRoster = useMemo(() => [...yourSide.active, ...yourSide.irPlayers], [yourSide]);
+  // the IR players in the lists (shown with an "IR" tag)
+  const irShownIds = useMemo(() => new Set([...yourSide.irPlayers, ...partnerSide.irPlayers].map((p) => p.id)), [yourSide, partnerSide]);
 
   const partnerRosterLive = useMemo(() => {
   return partnerRoster.map((p) => hydratePlayer(p));
@@ -447,13 +443,12 @@ const offPlayers = offeringIds
     if (reqPlayers.length === 0) return { ok: false, msg: "Select at least 1 requested player." };
     if (offPlayers.length === 0) return { ok: false, msg: "Select at least 1 player to offer." };
 
-    // Each squad after the trade (not counting IR). The numbers each side can differ (a 2-for-1),
-    // as long as neither team goes over the limit (Ethan, 30 Nov 2026).
+    // Each squad after the trade (not counting IR). The numbers each side can differ (a 2-for-1);
+    // you can't go over the limit, but they can: they drop players when they accept (Ethan, 30 Nov 2026).
     const yourAfter = yourSide.active.filter((p) => !offeringIds.includes(p.id)).concat(reqPlayers);
     const theirAfter = partnerSide.active.filter((p) => !requestingIds.includes(p.id)).concat(offPlayers);
     const max = rosterSize(activeLeague?.squadFormat ?? STANDARD_SQUAD);
     if (yourAfter.length > max) return { ok: false, msg: `You'd have ${yourAfter.length} players - the most is ${max} (not counting IR).` };
-    if (theirAfter.length > max) return { ok: false, msg: `They'd have ${theirAfter.length} players - the most is ${max} (not counting IR).` };
 
     // Position rules: each squad must still be able to field a full XV (a squad that already
     // couldn't, because of IR, is checked properly when the trade is accepted)
@@ -461,6 +456,8 @@ const offPlayers = offeringIds
     const okTheir = canFillRequiredSlots(theirAfter) || !canFillRequiredSlots(partnerSide.active);
 
     if (!okYour || !okTheir) return { ok: false, msg: "Invalid trade (one or both squads would be unviable)." };
+    const theyDrop = theirAfter.length - max;
+    if (theyDrop > 0) return { ok: true, msg: `Valid Trade - they'll need to drop ${theyDrop} player${theyDrop > 1 ? "s" : ""} to accept` };
     return { ok: true, msg: "Valid Trade" };
   }, [requestingIds, offeringIds, allPlayers, yourRoster, partnerRoster, yourSide, partnerSide, activeLeague?.squadFormat]);
 

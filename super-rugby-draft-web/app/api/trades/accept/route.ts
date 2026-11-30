@@ -6,8 +6,10 @@ import { getServerUsername } from "@/lib/serverSession";
 import { cancelPendingTradesTouchingPlayers, cancelInvalidPendingTradesForTeams } from "@/lib/trades/cancelPendingTrades";
 import { isPastWeekDeadline } from "@/lib/trades/deadlines";
 import { loadRosterPlayers, rosterProblem, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
-import { irEligible, irIdsOf, keepIrFitSince, loadCurrentStatuses } from "@/lib/league/ir";
-import { tradeSwap } from "@/lib/trades/swap";
+import { irIdsOf, keepIrFitSince } from "@/lib/league/ir";
+import { tradeDropNeed, tradeSizeProblem, tradeSwap } from "@/lib/trades/swap";
+import { rosterSize } from "@/lib/league/squad";
+import { recordDrop } from "@/lib/league/drops";
 import { loadTradeBlock, tradeBlockedMessage } from "@/lib/league/eliminated";
 
 type TradeOfferRow = {
@@ -20,6 +22,16 @@ type TradeOfferRow = {
   request_player_ids: string[];
   status: string;
 };
+
+/**
+ * Accepting would put your team over the limit: the reply asks you to pick who to drop
+ * (code NEEDS_DROP, with how many and who from; components/trades/useTradeAccept.tsx).
+ */
+class NeedsDrop extends Error {
+  constructor(public count: number, public candidates: string[], message: string) {
+    super(message);
+  }
+}
 
 function normId(x: any) {
   return String(x ?? "").trim();
@@ -100,6 +112,8 @@ export async function POST(req: Request) {
   // 2) Read payload
   const body = await req.json().catch(() => null);
   const tradeOfferId = String(body?.tradeOfferId ?? "").trim();
+  // players the accepting team drops to make room (when the trade would put it over the limit)
+  const dropPlayerIds: string[] = Array.isArray(body?.dropPlayerIds) ? uniq(body.dropPlayerIds) : [];
 
   if (!tradeOfferId) {
     return NextResponse.json({ ok: false, error: "Missing tradeOfferId" }, { status: 400 });
@@ -199,25 +213,17 @@ const requested = uniq((offer.request_player_ids ?? []) as any);
     const fromExtract = extractPlayerIds(fromRoster.data);
     const toExtract = extractPlayerIds(toRoster.data);
 
-    // 8) Each player must be on the right team: in its squad, or in its IR and fit again (a fit
-    //    IR player can be traded; one still injured can't). A fit IR player doesn't stop a
-    //    team trading. (lib/trades/swap.ts; Ethan, 30 Nov 2026)
-    const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", offer.league_id).maybeSingle();
+    // 8) Each player must be on the right team: in its squad or its IR (an IR player can be
+    //    traded, fit or not, and a fit IR player doesn't stop a team trading; lib/trades/swap.ts;
+    //    Ethan, 30 Nov 2026)
+    const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season, first_week").eq("id", offer.league_id).maybeSingle();
     if (lgErr) throw new Error("League not found");
     const season = Number(lg?.season);
     const fromIr = irIdsOf(fromRoster.data);
     const toIr = irIdsOf(toRoster.data);
     const fromActive = fromExtract.ids.filter((id) => !fromIr.includes(id));
     const toActive = toExtract.ids.filter((id) => !toIr.includes(id));
-    const irInTrade = [...offered, ...requested].filter((id) => fromIr.includes(id) || toIr.includes(id));
-    const irStatuses = irInTrade.length ? await loadCurrentStatuses(supabaseAdmin, season, irInTrade, now) : new Map<string, string | null>();
-    const swap = tradeSwap(
-      { active: fromActive, ir: fromIr },
-      { active: toActive, ir: toIr },
-      offered,
-      requested,
-      (id) => !irEligible(irStatuses.get(id) ?? null)
-    );
+    const swap = tradeSwap({ active: fromActive, ir: fromIr }, { active: toActive, ir: toIr }, offered, requested);
     if (!swap.ok) throw new Error(swap.error);
 
     // 8c) League rule: eliminated teams can't trade (a team knocked out since the offer was made)
@@ -225,15 +231,30 @@ const requested = uniq((offer.request_player_ids ?? []) as any);
     if (blocked) throw new Error(blocked);
 
     // 9) Swap (the numbers each side can differ)
-    const nextFrom = swap.from.active;
-    const nextTo = swap.to.active;
-
-    // 9b) Both teams must stay within the squad limit and keep the position rules (so each can
-    //     always field a full XV; a team already short because of IR mustn't get shorter)
-    const rosterPlayers = await loadRosterPlayers(supabaseAdmin, season, [...nextFrom, ...nextTo, ...fromActive, ...toActive]);
     const format = await loadSquadFormat(supabaseAdmin, offer.league_id);
+    const max = rosterSize(format);
+    const nextFrom = swap.from.active;
+    const fromOver = tradeSizeProblem(swap.from, max, false);
+    if (fromOver) throw new Error(`${fromOver}, so this trade can't go ahead`);
+
+    // 9a) Over the limit: the accepting team drops players of its own to make room
+    const need = tradeDropNeed(swap.to, offered, max);
+    const drops = need.count ? dropPlayerIds : [];
+    if (need.count) {
+      const pickMsg = `You'd have ${swap.to.active.length} players - drop ${need.count} to make room (the most is ${max}, not counting IR)`;
+      if (drops.length !== need.count) throw new NeedsDrop(need.count, need.candidates, dropPlayerIds.length ? `Pick ${need.count} player${need.count > 1 ? "s" : ""} to drop` : pickMsg);
+      if (!drops.every((id) => need.candidates.includes(id))) throw new NeedsDrop(need.count, need.candidates, "You can only drop your own players (not the ones coming in)");
+    }
+    const nextTo = swap.to.active.filter((id) => !drops.includes(id));
+
+    // 9b) Both teams must keep the position rules (so each can always field a full XV; a team
+    //     already short because of IR mustn't get shorter)
+    const rosterPlayers = await loadRosterPlayers(supabaseAdmin, season, [...nextFrom, ...nextTo, ...fromActive, ...toActive]);
     const toProblem = rosterProblem(uniq(nextTo), rosterPlayers, toActive, format);
-    if (toProblem) throw new Error(`Your team: ${toProblem}`);
+    if (toProblem) {
+      if (drops.length) throw new NeedsDrop(need.count, need.candidates, `Dropping them breaks a rule: ${toProblem}`);
+      throw new Error(`Your team: ${toProblem}`);
+    }
     const fromProblem = rosterProblem(uniq(nextFrom), rosterPlayers, fromActive, format);
     if (fromProblem) throw new Error(`The other team: ${fromProblem}`);
 
@@ -260,6 +281,12 @@ const requested = uniq((offer.request_player_ids ?? []) as any);
 
     if (upToErr) throw new Error("Failed to update to_team roster");
 
+    // 10b) The players dropped to make room: free agents, locked until the next deadline, listed
+    //      in Transactions ("dropped by")
+    for (const id of drops) {
+      await recordDrop(supabaseAdmin, { leagueId: offer.league_id, teamId: offer.to_team_id, playerId: id, season, firstWeek: lg?.first_week, nowMs: now, reason: "TRADE_DROP" });
+    }
+
     // 11) Mark accepted
     const { error: acceptErr } = await supabaseAdmin
   .from("trade_offers")
@@ -285,7 +312,7 @@ try {
 }
 
 // Cancel other pending trades that mention any moved player
-const movedPlayerIds = uniq([...offered, ...requested]);
+const movedPlayerIds = uniq([...offered, ...requested, ...drops]);
 await cancelPendingTradesTouchingPlayers({
   leagueId: offer.league_id,
   playerIds: movedPlayerIds,
@@ -312,6 +339,9 @@ return NextResponse.json({ ok: true });
       .eq("id", offer.id)
       .eq("status", "processing");
 
+    if (e instanceof NeedsDrop) {
+      return NextResponse.json({ ok: false, code: "NEEDS_DROP", count: e.count, candidates: e.candidates, error: e.message }, { status: 400 });
+    }
     return NextResponse.json(
       { ok: false, error: e?.message ?? "Trade accept failed" },
       { status: 400 }

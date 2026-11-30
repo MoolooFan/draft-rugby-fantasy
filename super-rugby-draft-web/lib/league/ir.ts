@@ -2,8 +2,8 @@
 // Injury reserve (IR), agreed with Ethan (Nov 2026):
 // - One IR spot per team. Stored in rosters.data.irIds (playerIds = the rest of the team).
 // - An IR player doesn't count towards the 20 or the position rules, isn't in any lineup and
-//   doesn't score. He's still owned (nobody else can add or claim him). He can't be traded while
-//   injured; once fit again he can (he joins the other team's squad; lib/trades/swap.ts).
+//   doesn't score. He's still owned (nobody else can add or claim him) and can be traded, fit or
+//   injured (he joins the other team's squad; lib/trades/swap.ts).
 // - Only injured players, or players out for other reasons (personal reasons, etc.), can go in
 //   IR - not Suspended / Starting / Sub / not named. Nobody is added straight into IR.
 // - Moving a player to IR is allowed any time (a locked week's lineup doesn't change).
