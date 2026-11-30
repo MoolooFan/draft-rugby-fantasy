@@ -148,7 +148,7 @@ check("rewritten roster keeps the week only for players still in IR", JSON.strin
   const w5 = waiverProcessFromMs(2026, 5)!;
   check("waiver week: just before week 5's waiver deadline it's week 5, just after it's week 6", waiverWeekAt(2026, w5 - 1000) === 5 && waiverWeekAt(2026, w5 + 1000) === 6);
 }
-check("messages say what's blocked", healthyIrMessage("A B", true, "claims").includes("waiver claims") && healthyIrMessage("A B", true, "adds").includes("free agents"));
+check("messages say what's blocked", healthyIrMessage("A B", "claims").includes("waiver claims") && healthyIrMessage("A B", "adds").includes("free agents"));
 
 // roster data helpers
 {

@@ -6,7 +6,8 @@ import { getServerUsername } from "@/lib/serverSession";
 import { cancelPendingTradesTouchingPlayers, cancelInvalidPendingTradesForTeams } from "@/lib/trades/cancelPendingTrades";
 import { isPastWeekDeadline } from "@/lib/trades/deadlines";
 import { loadRosterPlayers, rosterProblem, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
-import { healthyIrBlock, irIdsOf } from "@/lib/league/ir";
+import { irEligible, irIdsOf, keepIrFitSince, loadCurrentStatuses } from "@/lib/league/ir";
+import { tradeSwap } from "@/lib/trades/swap";
 import { loadTradeBlock, tradeBlockedMessage } from "@/lib/league/eliminated";
 
 type TradeOfferRow = {
@@ -198,48 +199,49 @@ const requested = uniq((offer.request_player_ids ?? []) as any);
     const fromExtract = extractPlayerIds(fromRoster.data);
     const toExtract = extractPlayerIds(toRoster.data);
 
-    // 8) Validate players are actually on the correct rosters
-    const fromSet = new Set(fromExtract.ids);
-    const toSet = new Set(toExtract.ids);
-
-    const fromIr = irIdsOf(fromRoster.data);
-    const toIr = irIdsOf(toRoster.data);
-    for (const pid of offered) {
-      if (fromIr.includes(pid)) throw new Error(`${pid} is in IR and can't be traded`);
-      if (!fromSet.has(pid)) throw new Error(`from_team does not own offered player: ${pid}`);
-    }
-    for (const pid of requested) {
-      if (toIr.includes(pid)) throw new Error(`${pid} is in IR and can't be traded`);
-      if (!toSet.has(pid)) throw new Error(`to_team does not own requested player: ${pid}`);
-    }
-
-    // 8b) A team whose IR player is fit again can't trade until he's activated.
+    // 8) Each player must be on the right team: in its squad, or in its IR and fit again (a fit
+    //    IR player can be traded; one still injured can't). A fit IR player doesn't stop a
+    //    team trading. (lib/trades/swap.ts; Ethan, 30 Nov 2026)
     const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", offer.league_id).maybeSingle();
     if (lgErr) throw new Error("League not found");
     const season = Number(lg?.season);
-    const myIrBlock = await healthyIrBlock(supabaseAdmin, season, toRoster.data, { nowMs: now, what: "trades" });
-    if (myIrBlock) throw new Error(myIrBlock);
-    const theirIrBlock = await healthyIrBlock(supabaseAdmin, season, fromRoster.data, { mine: false, nowMs: now, what: "trades" });
-    if (theirIrBlock) throw new Error(theirIrBlock);
+    const fromIr = irIdsOf(fromRoster.data);
+    const toIr = irIdsOf(toRoster.data);
+    const fromActive = fromExtract.ids.filter((id) => !fromIr.includes(id));
+    const toActive = toExtract.ids.filter((id) => !toIr.includes(id));
+    const irInTrade = [...offered, ...requested].filter((id) => fromIr.includes(id) || toIr.includes(id));
+    const irStatuses = irInTrade.length ? await loadCurrentStatuses(supabaseAdmin, season, irInTrade, now) : new Map<string, string | null>();
+    const swap = tradeSwap(
+      { active: fromActive, ir: fromIr },
+      { active: toActive, ir: toIr },
+      offered,
+      requested,
+      (id) => !irEligible(irStatuses.get(id) ?? null)
+    );
+    if (!swap.ok) throw new Error(swap.error);
 
     // 8c) League rule: eliminated teams can't trade (a team knocked out since the offer was made)
     const blocked = tradeBlockedMessage(await loadTradeBlock(supabaseAdmin, offer.league_id), offer.to_team_id, offer.from_team_id);
     if (blocked) throw new Error(blocked);
 
-    // 9) Swap
-    const nextFrom = fromExtract.ids.filter((id) => !offered.includes(id)).concat(requested);
-    const nextTo = toExtract.ids.filter((id) => !requested.includes(id)).concat(offered);
+    // 9) Swap (the numbers each side can differ)
+    const nextFrom = swap.from.active;
+    const nextTo = swap.to.active;
 
-    // 9b) Both teams must keep the position rules (so each can always field a full XV)
-    const rosterPlayers = await loadRosterPlayers(supabaseAdmin, season, [...nextFrom, ...nextTo]);
+    // 9b) Both teams must stay within the squad limit and keep the position rules (so each can
+    //     always field a full XV; a team already short because of IR mustn't get shorter)
+    const rosterPlayers = await loadRosterPlayers(supabaseAdmin, season, [...nextFrom, ...nextTo, ...fromActive, ...toActive]);
     const format = await loadSquadFormat(supabaseAdmin, offer.league_id);
-    const toProblem = rosterProblem(uniq(nextTo), rosterPlayers, toExtract.ids, format);
+    const toProblem = rosterProblem(uniq(nextTo), rosterPlayers, toActive, format);
     if (toProblem) throw new Error(`Your team: ${toProblem}`);
-    const fromProblem = rosterProblem(uniq(nextFrom), rosterPlayers, fromExtract.ids, format);
+    const fromProblem = rosterProblem(uniq(nextFrom), rosterPlayers, fromActive, format);
     if (fromProblem) throw new Error(`The other team: ${fromProblem}`);
 
-    const nextFromData = writePlayerIds(fromRoster.data, fromExtract.key, uniq(nextFrom));
-    const nextToData = writePlayerIds(toRoster.data, toExtract.key, uniq(nextTo));
+    // IR: a traded IR player leaves his old team's IR spot (its fit-again note goes with it)
+    const withIr = (data: any, ir: string[]) =>
+      data && typeof data === "object" && !Array.isArray(data) ? { ...data, irIds: ir, irFitSince: undefined, ...keepIrFitSince(data, ir) } : data;
+    const nextFromData = withIr(writePlayerIds(fromRoster.data, fromExtract.key, uniq(nextFrom)), swap.from.ir);
+    const nextToData = withIr(writePlayerIds(toRoster.data, toExtract.key, uniq(nextTo)), swap.to.ir);
 
     // 10) Save both rosters
     const { error: upFromErr } = await supabaseAdmin

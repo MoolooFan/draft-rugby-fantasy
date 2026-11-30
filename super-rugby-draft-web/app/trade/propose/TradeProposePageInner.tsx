@@ -20,6 +20,9 @@ import { toMs, getWeekDeadlineMs, getWeeksSorted } from "@/lib/league/weekHelper
 import { useProjections } from "@/lib/projections/useProjections";
 import { roundLabel } from "@/lib/season";
 import { useStatView } from "@/lib/players/statView";
+import { irEligible, irIdsOf } from "@/lib/league/ir";
+import { currentStatusText } from "@/lib/status/kind";
+import { rosterSize, STANDARD_SQUAD } from "@/lib/league/squad";
 import { TradeTopBar } from "./TradeTopBar";
 import { GroupedList, ReviewButtons } from "./TradeLists";
 import {
@@ -391,8 +394,27 @@ const rosterPlayersForTeam = useMemo(() => {
   };
 }, [rosters, apiRostersByTeam, allPlayers]);
 
-  const partnerRoster = useMemo(() => rosterPlayersForTeam(partnerTeamId), [rosterPlayersForTeam, partnerTeamId]);
-  const yourRoster = useMemo(() => rosterPlayersForTeam(yourDraftTeamId), [rosterPlayersForTeam, yourDraftTeamId]);
+  // Each team's tradeable players: its squad, plus an IR player who is fit again (he can be traded
+  // like anyone else; one still injured can't; Ethan, 30 Nov 2026). `active` is the squad without
+  // IR, for counting against the squad limit.
+  const tradeSideFor = useMemo(() => {
+    return (teamId: string | null | undefined): { active: Player[]; fitIr: Player[] } => {
+      if (!teamId) return { active: [], fitIr: [] };
+      const ir = irIdsOf(apiRostersByTeam?.[teamId]);
+      const active = rosterPlayersForTeam(teamId).filter((p) => !ir.includes(p.id));
+      const fitIr = ir
+        .filter((id) => !irEligible(currentStatusText(getLivePlayerById(id) as never)))
+        .map((id) => allPlayers.find((p) => String(p.id) === id))
+        .filter(Boolean) as Player[];
+      return { active, fitIr };
+    };
+  }, [rosterPlayersForTeam, apiRostersByTeam, allPlayers, getLivePlayerById]);
+  const partnerSide = useMemo(() => tradeSideFor(partnerTeamId), [tradeSideFor, partnerTeamId]);
+  const partnerRoster = useMemo(() => [...partnerSide.active, ...partnerSide.fitIr], [partnerSide]);
+  const yourSide = useMemo(() => tradeSideFor(yourDraftTeamId), [tradeSideFor, yourDraftTeamId]);
+  const yourRoster = useMemo(() => [...yourSide.active, ...yourSide.fitIr], [yourSide]);
+  // the fit IR players in the lists (shown with an "IR" tag)
+  const irShownIds = useMemo(() => new Set([...yourSide.fitIr, ...partnerSide.fitIr].map((p) => p.id)), [yourSide, partnerSide]);
 
   const partnerRosterLive = useMemo(() => {
   return partnerRoster.map((p) => hydratePlayer(p));
@@ -423,18 +445,24 @@ const offPlayers = offeringIds
   .filter(Boolean) as Player[];
 
     if (reqPlayers.length === 0) return { ok: false, msg: "Select at least 1 requested player." };
-    if (offPlayers.length !== reqPlayers.length) return { ok: false, msg: "Offering must match requested player count." };
+    if (offPlayers.length === 0) return { ok: false, msg: "Select at least 1 player to offer." };
 
-    // Build after-swap rosters
-    const yourAfter = yourRoster.filter((p) => !offeringIds.includes(p.id)).concat(reqPlayers);
-    const theirAfter = partnerRoster.filter((p) => !requestingIds.includes(p.id)).concat(offPlayers);
+    // Each squad after the trade (not counting IR). The numbers each side can differ (a 2-for-1),
+    // as long as neither team goes over the limit (Ethan, 30 Nov 2026).
+    const yourAfter = yourSide.active.filter((p) => !offeringIds.includes(p.id)).concat(reqPlayers);
+    const theirAfter = partnerSide.active.filter((p) => !requestingIds.includes(p.id)).concat(offPlayers);
+    const max = rosterSize(activeLeague?.squadFormat ?? STANDARD_SQUAD);
+    if (yourAfter.length > max) return { ok: false, msg: `You'd have ${yourAfter.length} players - the most is ${max} (not counting IR).` };
+    if (theirAfter.length > max) return { ok: false, msg: `They'd have ${theirAfter.length} players - the most is ${max} (not counting IR).` };
 
-    const okYour = canFillRequiredSlots(yourAfter);
-    const okTheir = canFillRequiredSlots(theirAfter);
+    // Position rules: each squad must still be able to field a full XV (a squad that already
+    // couldn't, because of IR, is checked properly when the trade is accepted)
+    const okYour = canFillRequiredSlots(yourAfter) || !canFillRequiredSlots(yourSide.active);
+    const okTheir = canFillRequiredSlots(theirAfter) || !canFillRequiredSlots(partnerSide.active);
 
     if (!okYour || !okTheir) return { ok: false, msg: "Invalid trade (one or both squads would be unviable)." };
     return { ok: true, msg: "Valid Trade" };
-  }, [requestingIds, offeringIds, allPlayers, yourRoster, partnerRoster]);
+  }, [requestingIds, offeringIds, allPlayers, yourRoster, partnerRoster, yourSide, partnerSide, activeLeague?.squadFormat]);
 
   // Close / return logic
   function goBackToReturnTo() {
@@ -538,7 +566,8 @@ const reviewOfferPlayers = offeringIds
       </span>
     ) : (
       <span>
-        <span style={{ color: "white" }}>Players Selected:</span> {offeringCount} / {requestingCount}
+        {/* the numbers each side can differ (Ethan, 30 Nov 2026) */}
+        <span style={{ color: "white" }}>Offering:</span> {offeringCount} <span style={{ color: "white", marginLeft: 8 }}>Requesting:</span> {requestingCount}
       </span>
     )}
   </div>
@@ -552,6 +581,7 @@ const reviewOfferPlayers = offeringIds
   selectedIds={requestingIds}
   onToggleId={(id) => setRequestingIds((prev) => toggleId(prev, id))}
   context="REQUESTING"
+  irIds={irShownIds}
 
   metricOf={metricOf}
   onOpenPlayer={openPlayerCard}
@@ -567,6 +597,7 @@ const reviewOfferPlayers = offeringIds
   selectedIds={offeringIds}
   onToggleId={(id) => setOfferingIds((prev) => toggleId(prev, id))}
   context="OFFERING"
+  irIds={irShownIds}
 
   metricOf={metricOf}
   onOpenPlayer={openPlayerCard}
@@ -583,6 +614,7 @@ const reviewOfferPlayers = offeringIds
   selectedIds={offeringIds}
   onToggleId={(id) => setOfferingIds((prev) => toggleId(prev, id))}
   context="OFFERING"
+  irIds={irShownIds}
   hidePositionHeaders
 
   metricOf={metricOf}
@@ -596,6 +628,7 @@ const reviewOfferPlayers = offeringIds
   selectedIds={requestingIds}
   onToggleId={(id) => setRequestingIds((prev) => toggleId(prev, id))}
   context="REQUESTING"
+  irIds={irShownIds}
   hidePositionHeaders
 
   metricOf={metricOf}

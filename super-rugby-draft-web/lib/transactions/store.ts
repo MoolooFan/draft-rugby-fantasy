@@ -489,11 +489,8 @@ function validateTradeBasics(
     return { ok: false as const, reason: "Invalid trade teams" };
   }
 
-  if (offerIds.length !== requestIds.length) {
-    return { ok: false as const, reason: "Trade must be same number of players each side" };
-  }
-
-  if (offerIds.length === 0) {
+  // the numbers each side can differ (Ethan, 30 Nov 2026; the server checks the squad limit)
+  if (offerIds.length === 0 || requestIds.length === 0) {
     return { ok: false as const, reason: "Trade must include players" };
   }
 

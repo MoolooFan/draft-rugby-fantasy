@@ -2,12 +2,13 @@
 // Injury reserve (IR), agreed with Ethan (Nov 2026):
 // - One IR spot per team. Stored in rosters.data.irIds (playerIds = the rest of the team).
 // - An IR player doesn't count towards the 20 or the position rules, isn't in any lineup and
-//   doesn't score. He's still owned (nobody else can add or claim him) but can't be traded.
+//   doesn't score. He's still owned (nobody else can add or claim him). He can't be traded while
+//   injured; once fit again he can (he joins the other team's squad; lib/trades/swap.ts).
 // - Only injured players, or players out for other reasons (personal reasons, etc.), can go in
 //   IR - not Suspended / Starting / Sub / not named. Nobody is added straight into IR.
 // - Moving a player to IR is allowed any time (a locked week's lineup doesn't change).
-// - Once the IR player is healthy again, the team can't add free agents or trade (propose or
-//   accept) until he's activated. Lineups and declining trades are still fine.
+// - Once the IR player is healthy again, the team can't add free agents until he's activated.
+//   Trades aren't affected (Ethan, 30 Nov 2026).
 // - Waiver claims (Ethan, 30 Nov 2026): in the waiver week he turns fit, claims are made and
 //   processed as usual (whether made before or after his status changed). From the next waiver
 //   week on, no claims until he's activated. The week he was first seen fit is kept in
@@ -149,7 +150,7 @@ export function applyIrAction(
   return { ok: true, active: next, ir: [...restIr, a.swapPlayerId], dropped: null, toIr: a.swapPlayerId, fromIr: a.playerId };
 }
 
-/** The IR player who is healthy again (so must be activated before free-agent adds / trades), if any. */
+/** The IR player who is healthy again (so must be activated before free-agent adds), if any. */
 export function healthyIrPlayerId(ir: string[], statusOf: (id: string) => string | null): string | null {
   return ir.find((id) => !irEligible(statusOf(id))) ?? null;
 }
@@ -167,11 +168,10 @@ export function irClaimsBlockedBy(
   return ir.find((id) => !irEligible(statusOf(id)) && (fitWeeks[id] ?? claimsWeek) < claimsWeek) ?? null;
 }
 
-export type IrBlockWhat = "adds" | "claims" | "trades";
+export type IrBlockWhat = "adds" | "claims";
 
-export function healthyIrMessage(name: string, mine = true, what: IrBlockWhat = "trades"): string {
-  if (!mine) return `The other team has to activate ${name} from their IR spot before they can trade`;
-  const doing = what === "adds" ? "adding free agents" : what === "claims" ? "making waiver claims" : "trading";
+export function healthyIrMessage(name: string, what: IrBlockWhat): string {
+  const doing = what === "adds" ? "adding free agents" : "making waiver claims";
   return `${name} is fit again - bring him back from your IR spot (Team Selection) before ${doing}`;
 }
 
@@ -218,7 +218,7 @@ export async function healthyIrBlock(
   season: number,
   rosterData: RosterData,
   /** what's being blocked; for "claims", `claimsWeek` is the waiver week of the claims */
-  opts: { mine?: boolean; nowMs?: number; what: IrBlockWhat; claimsWeek?: number }
+  opts: { nowMs?: number; what: IrBlockWhat; claimsWeek?: number }
 ): Promise<string | null> {
   const ir = irIdsOf(rosterData);
   if (!ir.length) return null;
@@ -231,7 +231,7 @@ export async function healthyIrBlock(
   if (!id) return null;
   const { data } = await db.from("players").select("first_name, last_name").eq("season", season).eq("id", id).maybeSingle();
   const name = data ? `${data.first_name} ${data.last_name}` : id;
-  return healthyIrMessage(name, opts.mine ?? true, opts.what);
+  return healthyIrMessage(name, opts.what);
 }
 
 /**

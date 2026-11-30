@@ -35,7 +35,8 @@ function StepButtons({ step, onStep, requestingCount, offeringCount }: { step: S
 
   // OFFERING: Back + Review
   if (step === "OFFERING") {
-    const canReview = offeringCount === requestingCount && requestingCount > 0;
+    // the numbers each side can differ (a 2-for-1; Ethan, 30 Nov 2026)
+    const canReview = offeringCount > 0 && requestingCount > 0;
 
     return (
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
