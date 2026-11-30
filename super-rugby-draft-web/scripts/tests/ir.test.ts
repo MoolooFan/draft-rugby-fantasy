@@ -1,6 +1,7 @@
 // Run: npx tsx scripts/tests/ir.test.ts — injury reserve (IR) rules agreed with Ethan (Nov 2026),
 // and the position rules for a team with a player in IR.
-import { activeIdsOf, applyIrAction, healthyIrPlayerId, irEligible, irIdsOf, ownedIdsOf } from "../../lib/league/ir";
+import { activeIdsOf, applyIrAction, healthyIrMessage, healthyIrPlayerId, irClaimsBlockedBy, irEligible, irFitWeeksOf, irIdsOf, keepIrFitSince, ownedIdsOf, waiverWeekAt } from "../../lib/league/ir";
+import { waiverProcessFromMs } from "../../lib/league/deadlines";
 import { rosterProblem, type RosterPlayer } from "../../lib/league/rosterChange";
 import { buildAndValidateNextIds } from "../../lib/transactions/rosterValidate";
 import { updateLineup } from "../../lib/league/lineup";
@@ -134,6 +135,20 @@ check("IR player still injured: no block", healthyIrPlayerId(["ho1"], statusOf) 
 check("IR player fit again (starting): block", healthyIrPlayerId(["lf1"], statusOf) === "lf1");
 check("IR player fit again (no status): block", healthyIrPlayerId(["pr1"], statusOf) === "pr1");
 check("IR player now suspended counts as not in IR's rules: block", healthyIrPlayerId(["ce1"], statusOf) === "ce1");
+
+// Waiver claims (Ethan, 30 Nov 2026): fine in the waiver week he turns fit, blocked from the next
+check("claims: fit, no week noted yet = turned fit this week: claims go ahead", irClaimsBlockedBy(["lf1"], statusOf, {}, 7) === null);
+check("claims: fit since this waiver week: claims go ahead", irClaimsBlockedBy(["lf1"], statusOf, { lf1: 7 }, 7) === null);
+check("claims: fit since last waiver week: claims blocked", irClaimsBlockedBy(["lf1"], statusOf, { lf1: 6 }, 7) === "lf1");
+check("claims: still injured: never blocked", irClaimsBlockedBy(["ho1"], statusOf, { ho1: 3 }, 7) === null);
+check("free-agent adds: blocked as soon as he's fit", healthyIrPlayerId(["lf1"], statusOf) === "lf1");
+check("fit weeks read from the roster (bad values ignored)", JSON.stringify(irFitWeeksOf({ irFitSince: { a: 5, b: "x" } })) === JSON.stringify({ a: 5 }));
+check("rewritten roster keeps the week only for players still in IR", JSON.stringify(keepIrFitSince({ irFitSince: { a: 5, b: 6 } }, ["b"])) === JSON.stringify({ irFitSince: { b: 6 } }) && JSON.stringify(keepIrFitSince({}, ["b"])) === "{}");
+{
+  const w5 = waiverProcessFromMs(2026, 5)!;
+  check("waiver week: just before week 5's waiver deadline it's week 5, just after it's week 6", waiverWeekAt(2026, w5 - 1000) === 5 && waiverWeekAt(2026, w5 + 1000) === 6);
+}
+check("messages say what's blocked", healthyIrMessage("A B", true, "claims").includes("waiver claims") && healthyIrMessage("A B", true, "adds").includes("free agents"));
 
 // roster data helpers
 {

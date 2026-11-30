@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", leagueId).maybeSingle();
     if (lgErr) throw lgErr;
     const myRoster = (rosterRows ?? []).find((r: any) => String(r.team_id) === fromTeamId);
-    const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), myRoster?.data ?? {}, { nowMs: now });
+    const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), myRoster?.data ?? {}, { nowMs: now, what: "trades" });
     if (irBlock) {
       return NextResponse.json({ ok: false, error: irBlock }, { status: 400 });
     }

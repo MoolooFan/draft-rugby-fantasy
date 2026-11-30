@@ -217,9 +217,9 @@ const requested = uniq((offer.request_player_ids ?? []) as any);
     const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", offer.league_id).maybeSingle();
     if (lgErr) throw new Error("League not found");
     const season = Number(lg?.season);
-    const myIrBlock = await healthyIrBlock(supabaseAdmin, season, toRoster.data, { nowMs: now });
+    const myIrBlock = await healthyIrBlock(supabaseAdmin, season, toRoster.data, { nowMs: now, what: "trades" });
     if (myIrBlock) throw new Error(myIrBlock);
-    const theirIrBlock = await healthyIrBlock(supabaseAdmin, season, fromRoster.data, { mine: false, nowMs: now });
+    const theirIrBlock = await healthyIrBlock(supabaseAdmin, season, fromRoster.data, { mine: false, nowMs: now, what: "trades" });
     if (theirIrBlock) throw new Error(theirIrBlock);
 
     // 8c) League rule: eliminated teams can't trade (a team knocked out since the offer was made)

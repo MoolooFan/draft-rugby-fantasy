@@ -138,10 +138,11 @@ const roster = structuredClone((myRow as any)?.data ?? { playerIds: [] });
 const myIr = irIdsOf(roster);
 const currentIds = extractIds(roster).filter((id) => !myIr.includes(id));
 
-// An IR player who is fit again has to be activated before any claims.
+// An IR player who has been fit since an earlier waiver week has to be activated before any
+// claims (the week he turns fit, claims go ahead as usual; lib/league/ir.ts).
 const { data: lg, error: lgErr } = await supabaseAdmin.from("leagues").select("season").eq("id", leagueId).maybeSingle();
 if (lgErr) throw lgErr;
-const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), roster, { nowMs: now });
+const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), roster, { nowMs: now, what: "claims", claimsWeek: week });
 if (irBlock) {
   return NextResponse.json({ ok: false, error: irBlock }, { status: 400 });
 }

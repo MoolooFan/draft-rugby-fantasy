@@ -5,7 +5,7 @@ import { requireLeagueTeam, toHttpError } from "@/lib/league/serverAuth";
 import { buildAndValidateNextIds } from "@/lib/transactions/rosterValidate";
 import { cancelPendingTradesTouchingPlayers, cancelInvalidPendingTradesForTeams } from "@/lib/trades/cancelPendingTrades";
 import { loadRosterPlayers, rosterProblem, updateLineupsAfterRosterChange } from "@/lib/league/rosterChange";
-import { healthyIrBlock, irIdsOf } from "@/lib/league/ir";
+import { healthyIrBlock, irIdsOf, keepIrFitSince } from "@/lib/league/ir";
 
 function extractIds(data: any): string[] {
   const ids: string[] = [];
@@ -178,7 +178,7 @@ export async function POST(req: Request) {
     if (lgErr) throw lgErr;
 
     // An IR player who is fit again has to be activated before any adds.
-    const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), roster, { nowMs: now });
+    const irBlock = await healthyIrBlock(supabaseAdmin, Number(lg?.season), roster, { nowMs: now, what: "adds" });
     if (irBlock) {
       return recordFailed("IR_PLAYER_FIT", { validationError: irBlock });
     }
@@ -203,7 +203,7 @@ export async function POST(req: Request) {
 
     // IMPORTANT: rosters DB should be authoritative by playerIds only.
 // Do NOT persist slots/wildcards here (they go stale and never remove players).
-const nextRoster = { playerIds: built.nextIds, irIds: myIr };
+const nextRoster = { playerIds: built.nextIds, irIds: myIr, ...keepIrFitSince(roster, myIr) };
 
     
 
