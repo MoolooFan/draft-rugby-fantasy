@@ -53,3 +53,12 @@ button, input, select, textarea {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Computers: room either side of the page for the round Messages button at the top right
+   (components/chat/ChatButton.tsx adds the class while it shows; Ethan, 30 Nov 2026). Both sides,
+   so the page stays centred. !important: the body's padding is set inline in app/layout.tsx. */
+html.has-chat-button body {
+  padding-left: 64px !important;
+  padding-right: 64px !important;
+  box-sizing: border-box;
+}

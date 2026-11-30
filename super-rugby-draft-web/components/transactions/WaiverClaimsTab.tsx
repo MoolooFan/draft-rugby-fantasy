@@ -5,7 +5,7 @@
 // The whole line drags, like the Draft Strategy lists (press and hold on a phone; Ethan, 28 Nov
 // 2026), and the new order shows straight away while it saves.
 import React, { useState } from "react";
-import { DragList } from "@/components/draftPrep/strategyView";
+import { DragList, justDragged } from "@/components/draftPrep/strategyView";
 import { useTransactionsStore } from "@/lib/transactions/store";
 import { roundLabel } from "@/lib/season";
 import type { League } from "@/lib/league/types";
@@ -25,6 +25,9 @@ export type WaiverClaimsTabProps = {
 export function WaiverClaimsTab({ activeLeague, yourDraftTeamId, allPlayers, claimsWeek, yourClaims, refreshTransactionsForLeague }: WaiverClaimsTabProps) {
   // the order just dragged to, shown straight away until the saved order comes back
   const [moved, setMoved] = useState<string[] | null>(null);
+  // one save at a time (a second drag waits for the first), and a message if it fails
+  const [saving, setSaving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
     if (!activeLeague?.id || !yourDraftTeamId) {
       return <div style={{ ...listBox, padding: 12, fontSize: 12, fontWeight: 700, opacity: 0.8 }}>No league/team selected.</div>;
@@ -80,6 +83,7 @@ export function WaiverClaimsTab({ activeLeague, yourDraftTeamId, allPlayers, cla
   const claimById = new Map(yourClaims.map((c: any) => [String(c.id), c]));
 
   const onMove = async (fromId: string, toId: string) => {
+    if (saving) return; // still saving the last move
     const next = shownIds.slice();
     const from = next.indexOf(fromId);
     const to = next.indexOf(toId);
@@ -87,15 +91,29 @@ export function WaiverClaimsTab({ activeLeague, yourDraftTeamId, allPlayers, cla
     const [m] = next.splice(from, 1);
     next.splice(to, 0, m);
     setMoved(next); // shows straight away
-    persistPriorities(next);
-    await fetch(`/api/waivers/claims/reorder`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ leagueId: activeLeague.id, week: claimsWeek, orderedIds: next }),
-    });
-    // reload from the server so the page matches what's saved
-    await refreshTransactionsForLeague(activeLeague.id);
-    setMoved(null);
+    setSaving(true);
+    setMoveError(null);
+    try {
+      const r = await fetch(`/api/waivers/claims/reorder`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ leagueId: activeLeague.id, week: claimsWeek, orderedIds: next }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || j?.ok === false) throw new Error(j?.error || "");
+      persistPriorities(next);
+    } catch (e) {
+      setMoveError(e instanceof Error && e.message ? e.message : "Couldn't save the new order. Please try again.");
+    } finally {
+      // reload from the server so the page matches what's saved (the old order if it failed)
+      try {
+        await refreshTransactionsForLeague(activeLeague.id);
+      } catch {
+        /* the next refresh will catch up */
+      }
+      setMoved(null);
+      setSaving(false);
+    }
   };
 
     return (
@@ -104,7 +122,8 @@ export function WaiverClaimsTab({ activeLeague, yourDraftTeamId, allPlayers, cla
           <div style={{ padding: "10px 10px", fontSize: 14, fontWeight: 700 }}>
             Your {roundLabel(claimsWeek)} Claims
 
-            <div style={{ marginTop: 4, fontSize: 10, fontWeight: 600, opacity: 0.65 }}>Drag a claim to change the order</div>
+            <div style={{ marginTop: 4, fontSize: 10, fontWeight: 600, opacity: 0.65 }}>{saving ? "Saving the new order…" : "Drag a claim to change the order"}</div>
+            {moveError ? <div style={{ marginTop: 4, fontSize: 11, fontWeight: 600, color: "#b91c1c" }}>{moveError}</div> : null}
 
           </div>
 <div
@@ -167,7 +186,8 @@ export function WaiverClaimsTab({ activeLeague, yourDraftTeamId, allPlayers, cla
 
                     <button
                       onClick={async () => {
-                        if (!activeLeague?.id) return;
+                        // letting go of a drag that started on this button isn't a tap
+                        if (justDragged() || !activeLeague?.id) return;
                         await fetch(`/api/waivers/claims?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
                         await refreshTransactionsForLeague(activeLeague.id);
                       }}

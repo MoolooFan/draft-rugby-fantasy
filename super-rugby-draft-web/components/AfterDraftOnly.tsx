@@ -8,9 +8,11 @@ import { useRouter } from "next/navigation";
 import { AppMenu } from "@/components/AppMenu";
 import { useLeagueStore } from "@/lib/league/store";
 import { useStoreHydrated } from "@/lib/hooks/useStoreHydrated";
+import { useRequireSession } from "@/lib/session/useRequireSession";
 import { beforeDraftDone, type AfterDraftPage } from "@/lib/league/afterDraft";
 
 export function AfterDraftOnly({ page, children }: { page: AfterDraftPage; children: React.ReactNode }) {
+  useRequireSession(); // the note needs a signed-in user too
   const hydrated = useStoreHydrated(useLeagueStore);
   const leagues = useLeagueStore((s) => s.leagues);
   const activeLeagueId = useLeagueStore((s) => s.activeLeagueId);
@@ -19,7 +21,9 @@ export function AfterDraftOnly({ page, children }: { page: AfterDraftPage; child
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  if (!hydrated || !beforeDraftDone(league)) return <>{children}</>;
+  // wait for this device's saved leagues before choosing, so the page doesn't start and then vanish
+  if (!hydrated) return <main style={{ minHeight: "100svh", width: "100%" }} />;
+  if (!beforeDraftDone(league)) return <>{children}</>;
 
   const live = league?.draftStatus === "live";
   const button: React.CSSProperties = { height: 40, padding: "0 18px", borderRadius: 999, border: "none", fontSize: 14, fontWeight: 700, cursor: "pointer" };

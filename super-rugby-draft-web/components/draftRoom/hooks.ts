@@ -56,8 +56,17 @@ export function usePoolView({
     if (!rankPos || !strategy?.positions[rankPos]?.length) return overall;
     return positionRanks(players.filter((p) => canPlayPosition(p, rankPos)), strategy, rankPos, overall);
   }, [players, strategy, rankPos]);
-  const sortOptions = useMemo(() => (hasMyRanks ? [DRAFT_SORT_OPTIONS[0], { value: "MY_RANK", label: "My Rank" }, ...DRAFT_SORT_OPTIONS.slice(1)] : DRAFT_SORT_OPTIONS), [hasMyRanks]);
-  const rankMode = sortMode === "DRAFT_RANK" || sortMode === "MY_RANK";
+  // ranks first (Draft Rank, My Rank, the season's rank by total points), then the stats
+  const sortOptions = useMemo(
+    () => [
+      DRAFT_SORT_OPTIONS[0],
+      ...(hasMyRanks ? [{ value: "MY_RANK", label: "My Rank" }] : []),
+      { value: "PTS_RANK", label: `${statSeason} Rank` },
+      ...DRAFT_SORT_OPTIONS.slice(1),
+    ],
+    [hasMyRanks, statSeason]
+  );
+  const rankMode = sortMode === "DRAFT_RANK" || sortMode === "MY_RANK" || sortMode === "PTS_RANK";
 
   const totalsById = useMemo(() => {
     const m = new Map<string, SeasonTotals>();
@@ -66,25 +75,30 @@ export function usePoolView({
     return m;
   }, [players, statRows, sortMode, withExtras]);
   // the season's rank by total points, among every player (drafted or not), for the column
-  const pointsRankById = useMemo(() => (withExtras ? pointsRanks(totalsById) : new Map<string, number>()), [withExtras, totalsById]);
+  const pointsRankById = useMemo(
+    () => (withExtras || sortMode === "PTS_RANK" ? pointsRanks(totalsById) : new Map<string, number>()),
+    [withExtras, sortMode, totalsById]
+  );
 
   const metricOf = useMemo(
     () =>
       (p: Player): number | null => {
         if (sortMode === "DRAFT_RANK") return p.draftRank;
         if (sortMode === "MY_RANK") return myRankById.get(p.id) ?? null;
+        if (sortMode === "PTS_RANK") return pointsRankById.get(p.id) ?? null;
         const t = totalsById.get(p.id);
         if (!t) return null;
         const total = sortMode === "points" ? t.points : t.counts[sortMode as StatKey];
         return applyStatView(total, t.games, t.minutes, statView);
       },
-    [sortMode, myRankById, totalsById, statView]
+    [sortMode, myRankById, pointsRankById, totalsById, statView]
   );
 
   // the players still available, searched, filtered and sorted
   const available = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const val = (p: Player) => metricOf(p) ?? -Infinity;
+    // no number: last either way (no rank, or no stats)
+    const val = (p: Player) => metricOf(p) ?? (rankMode ? Infinity : -Infinity);
     return players
       .filter((p) => !draftedIds.has(p.id))
       .filter((p) => (q ? `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) : true))

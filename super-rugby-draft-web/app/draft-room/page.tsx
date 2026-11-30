@@ -517,8 +517,7 @@ export default function DraftRoomPage() {
     return (
       <main style={{ minHeight: "100svh", display: "flex", flexDirection: "column", color: "white" }}>
         {background}
-        {/* room on the right for the Messages button (components/chat/ChatButton.tsx) */}
-        <div style={{ padding: "16px 76px 0 20px", maxWidth: 1600, width: "100%", margin: "0 auto" }}>
+        <div style={{ padding: "16px 20px 0", maxWidth: 1600, width: "100%", margin: "0 auto" }}>
           {header}
           {draftResults.length ? (
             <div style={{ marginTop: 12 }}>
@@ -532,7 +531,7 @@ export default function DraftRoomPage() {
             gridTemplateColumns: "minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.8fr)",
             alignItems: "start",
             gap: 18,
-            padding: "8px 76px 0 20px",
+            padding: "8px 20px 0",
             maxWidth: 1600,
             width: "100%",
             margin: "0 auto",

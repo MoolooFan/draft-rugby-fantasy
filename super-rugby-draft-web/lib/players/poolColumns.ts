@@ -60,7 +60,8 @@ export function poolColumnOptions(withMyRank: boolean, season?: number | string)
 /** What the Sort by menu calls the same thing (null: can't sort by it, e.g. Games). */
 export function sortKeyForColumn(key: string): string | null {
   if (key === "GAMES") return null;
-  if (key === "PTS" || key === "PTS_G" || key === "PTS_RANK") return "points";
+  if (key === "PTS_RANK") return "PTS_RANK";
+  if (key === "PTS" || key === "PTS_G") return "points";
   return key;
 }
 
