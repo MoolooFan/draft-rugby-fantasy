@@ -23,6 +23,7 @@ If step 3 says **CONFLICT**, a later change touched the same lines. Type `git re
 
 | Code | What changed | Database |
 |---|---|---|
+| `97fd8b2` | Fixes from the review: **Pending Claims** (letting go of a drag that started on Cancel no longer cancels the claim; reordering saves one at a time and says if it fails), the **Stakes** card shows new stakes as soon as they're saved, "**2026 Rk**" sorts by that rank, the before-draft note doesn't flash the real page first, no repeat chat banner after reading it in the panel, and pages leave room for the **Messages button** on narrower computer screens | No |
 | `a024367` | **League page**: a **Stakes** card under the standings shows the league's rewards and punishments when it has some (who has agreed stays in League Settings) | No |
 | `9d9cae9` | **Matchup**: on an earlier round, a player who was moved to IR afterwards showed twice (in the lineup and in IR); now the IR spot is empty for that round. **Dashboard**: bigger team pictures beside the scores | No |
 | `8a726a3` | **Team Selection**: nothing changes when a player in IR is fit again: no "is fit again" line, and the IR tile keeps its red edge and "IR" (the rule that he must be activated before adds, claims or trades still applies) | No |
